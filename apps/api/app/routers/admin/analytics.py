@@ -20,6 +20,8 @@ from app.core.security import CurrentUser, check_origin, require_role
 from app.schemas.analytics import (
     BookingStatusName,
     CreatedBookingsResult,
+    PaymentChannelFilter,
+    PaymentHistoryResult,
     SlotAmountsResult,
     TodayIncomeResult,
 )
@@ -163,3 +165,46 @@ def export_today_income(
     )
     buffer = excel_service.build_today_income_xlsx(result)
     return _xlsx_response(buffer, f"income-{rng.label}.xlsx")
+
+
+_CHANNELS = Query(default=[], alias="channel")
+
+
+@router.get("/analytics/payment-history", response_model=PaymentHistoryResult)
+def get_payment_history(
+    location_id: int,
+    rng: DateRange = Depends(_date_range),
+    channels: list[PaymentChannelFilter] = _CHANNELS,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    actor: CurrentUser = Depends(require_role("admin")),
+) -> PaymentHistoryResult:
+    """Every individual payment received in the range, oldest first."""
+    return analytics_service.payment_history(
+        db, actor, location_id=location_id,
+        date_from=rng.date_from, date_to=rng.date_to,
+        channels=channels, limit=limit, offset=offset,
+    )
+
+
+@router.get("/analytics/payment-history/export")
+def export_payment_history(
+    location_id: int,
+    rng: DateRange = Depends(_date_range),
+    channels: list[PaymentChannelFilter] = _CHANNELS,
+    db: Session = Depends(get_db),
+    actor: CurrentUser = Depends(require_role("admin")),
+) -> StreamingResponse:
+    """Excel export of the same rows (capped; ask to narrow a very large range)."""
+    result = analytics_service.payment_history(
+        db, actor, location_id=location_id,
+        date_from=rng.date_from, date_to=rng.date_to,
+        channels=channels, limit=analytics_service.EXPORT_MAX_ROWS, offset=0,
+    )
+    if result.has_more:
+        raise ValidationFailedError(
+            "Too many payments to export; narrow the date range or channel."
+        )
+    buffer = excel_service.build_payment_history_xlsx(result)
+    return _xlsx_response(buffer, f"payments-{rng.label}.xlsx")

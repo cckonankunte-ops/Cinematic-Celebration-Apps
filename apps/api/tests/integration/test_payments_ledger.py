@@ -62,7 +62,7 @@ def test_recorded_payments_sum_matches(db: Session, amounts: list[int]) -> None:
     running = 0
     for amt in amounts:
         payments.record_payment(
-            db, booking.id, PaymentCreate(method="upi", amount_paise=amt), actor
+            db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=amt), actor
         )
         running += amt
         assert payments.amount_paid_paise(db, booking.id) == running
@@ -76,7 +76,7 @@ def test_recorded_payments_sum_matches(db: Session, amounts: list[int]) -> None:
 def test_overpayment_reports_negative_due(db: Session) -> None:
     booking, actor = _seed_booking(db)
     payments.record_payment(
-        db, booking.id, PaymentCreate(method="cash", amount_paise=500000), actor
+        db, booking.id, PaymentCreate(method="cash", channel="cash", amount_paise=500000), actor
     )
     derived = payments.derive_amounts_for_booking(db, booking)
     assert derived.is_paid is True

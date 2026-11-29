@@ -63,6 +63,7 @@ def record_payment(
     payment = Payment(
         booking_id=booking_id,
         method=data.method,
+        channel=data.channel,
         amount_paise=data.amount_paise,
         recorded_by_user_id=actor.id,
         provider=None,  # manual in Phase 1
@@ -79,7 +80,11 @@ def record_payment(
         booking_id,
         "payment_recorded",
         actor_user_id=actor.id,
-        new_value={"method": data.method, "amount_paise": data.amount_paise},
+        new_value={
+            "method": data.method,
+            "channel": data.channel,
+            "amount_paise": data.amount_paise,
+        },
     )
     db.commit()
     db.refresh(payment)
@@ -114,6 +119,7 @@ def to_payment_reads(payments: list[Payment]) -> list[PaymentRead]:
                 id=p.id,
                 booking_id=p.booking_id,
                 method=p.method,
+                channel=p.channel,
                 amount_paise=p.amount_paise,
                 received_at=p.received_at,
                 recorded_by_user_id=p.recorded_by_user_id,
@@ -181,6 +187,7 @@ def void_payment(
     reversal = Payment(
         booking_id=booking_id,
         method=payment.method,  # mirror original method (self-describing)
+        channel=payment.channel,  # same channel, so a void nets to zero within it
         amount_paise=-payment.amount_paise,  # negative; allowed by relaxed <> 0 check
         recorded_by_user_id=actor.id,
         provider=None,

@@ -20,6 +20,11 @@ from app.core.db import Base
 
 PAYMENT_METHODS = ("cash", "upi", "card", "other")
 
+# Where a payment was received. ``cashfree`` is written only by the gateway code;
+# staff pick from the manual channels. NULL means "not specified" (older rows).
+PAYMENT_CHANNELS = ("cash", "shop_qr", "pos", "advance_qr", "cashfree", "other")
+MANUAL_PAYMENT_CHANNELS = ("cash", "shop_qr", "pos", "advance_qr", "other")
+
 
 class Payment(Base):
     __tablename__ = "payments"
@@ -36,6 +41,8 @@ class Payment(Base):
     recorded_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
+    # Where the money was received (see PAYMENT_CHANNELS); NULL for older rows.
+    channel: Mapped[str | None] = mapped_column(String, nullable=True)
     provider: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL in Phase 1
     provider_ref: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL in Phase 1
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -62,4 +69,15 @@ class Payment(Base):
             "method IN ('cash','upi','card','other')", name="ck_payments_method"
         ),
         Index("ix_payments_reverses_payment_id", "reverses_payment_id"),
+        Index("ix_payments_received_at", "received_at"),
+        CheckConstraint(
+            "channel IS NULL OR channel IN "
+            "('cash','shop_qr','pos','advance_qr','cashfree','other')",
+            name="ck_payments_channel",
+        ),
+        CheckConstraint(
+            "(method <> 'cash' OR channel IS NULL OR channel = 'cash') "
+            "AND (channel IS DISTINCT FROM 'cash' OR method = 'cash')",
+            name="ck_payments_cash_consistent",
+        ),
     )

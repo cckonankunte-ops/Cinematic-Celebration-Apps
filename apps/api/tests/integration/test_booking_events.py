@@ -95,7 +95,10 @@ def test_event_count_equals_state_changes(db: Session, ops: list[str]) -> None:
             break
         if op == "payment":
             payments_service.record_payment(
-                db, booking.id, PaymentCreate(method="upi", amount_paise=10000), actor
+                db,
+                booking.id,
+                PaymentCreate(method="upi", channel="shop_qr", amount_paise=10000),
+                actor,
             )
             expected += 1
             expected_types["payment_recorded"] = expected_types.get("payment_recorded", 0) + 1
