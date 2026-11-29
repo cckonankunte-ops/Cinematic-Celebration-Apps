@@ -102,18 +102,93 @@ describe('bookingCreateSchema', () => {
 
 describe('paymentFormSchema', () => {
   it('accepts a valid payment entry', () => {
-    const result = paymentFormSchema.safeParse({ method: 'upi', amount_rupees: 500 });
+    const result = paymentFormSchema.safeParse({
+      method: 'upi',
+      channel: 'shop_qr',
+      amount_rupees: 500,
+    });
     expect(result.success).toBe(true);
   });
 
   it('rejects a non-positive amount', () => {
-    expect(paymentFormSchema.safeParse({ method: 'cash', amount_rupees: 0 }).success).toBe(
+    expect(
+      paymentFormSchema.safeParse({ method: 'cash', channel: 'cash', amount_rupees: 0 }).success,
+    ).toBe(false);
+  });
+
+  it('rejects an unknown method', () => {
+    const result = paymentFormSchema.safeParse({
+      method: 'cheque',
+      channel: 'shop_qr',
+      amount_rupees: 100,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('requires a channel', () => {
+    expect(paymentFormSchema.safeParse({ method: 'upi', amount_rupees: 100 }).success).toBe(
       false,
     );
   });
 
-  it('rejects an unknown method', () => {
-    const result = paymentFormSchema.safeParse({ method: 'cheque', amount_rupees: 100 });
+  it('does not accept the Cashfree channel from a manual entry', () => {
+    const result = paymentFormSchema.safeParse({
+      method: 'upi',
+      channel: 'cashfree',
+      amount_rupees: 100,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('keeps cash method and cash channel together', () => {
+    const cashWithQr = paymentFormSchema.safeParse({
+      method: 'cash',
+      channel: 'shop_qr',
+      amount_rupees: 100,
+    });
+    const upiInCash = paymentFormSchema.safeParse({
+      method: 'upi',
+      channel: 'cash',
+      amount_rupees: 100,
+    });
+    expect(cashWithQr.success).toBe(false);
+    expect(upiInCash.success).toBe(false);
+  });
+
+  it('allows any other pairing, such as UPI on the POS machine', () => {
+    const result = paymentFormSchema.safeParse({
+      method: 'upi',
+      channel: 'pos',
+      amount_rupees: 100,
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe('bookingCreateSchema advance channel', () => {
+  it('defaults the advance channel to Shop QR', () => {
+    const parsed = bookingCreateSchema.parse({
+      location_id: 1,
+      plan_id: 2,
+      booking_date: '2099-01-01',
+      booking_name: 'Asha',
+      phone: '9876543210',
+      people: 2,
+    });
+    expect(parsed.advance_channel).toBe('shop_qr');
+    expect(parsed.advance_method).toBe('upi');
+  });
+
+  it('rejects the Cashfree channel for an advance', () => {
+    const result = bookingCreateSchema.safeParse({
+      location_id: 1,
+      plan_id: 2,
+      booking_date: '2099-01-01',
+      booking_name: 'Asha',
+      phone: '9876543210',
+      people: 2,
+      advance_channel: 'cashfree',
+    });
     expect(result.success).toBe(false);
   });
 });

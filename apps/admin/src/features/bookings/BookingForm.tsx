@@ -9,7 +9,7 @@
  * preview call.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -17,6 +17,7 @@ import { ApiError } from '@/api/client';
 import { todayIsoInIST } from '@/lib/dates';
 import { formatRupees, rupeesToPaise } from '@/lib/money';
 import { useDebounce } from '@/hooks/useDebounce';
+import { DEFAULT_CHANNEL, MANUAL_CHANNELS, methodForChannel } from '@/lib/payment-channels';
 import { useAuth } from '@/features/auth/useAuth';
 import {
   bookingCreateSchema,
@@ -116,6 +117,7 @@ export function BookingForm({
       extra_minutes: 0,
       extra_time_rupees: 0,
       advance_method: 'upi',
+      advance_channel: DEFAULT_CHANNEL,
       // Edit pre-fill wins over the create defaults above.
       ...initial,
     },
@@ -995,7 +997,7 @@ export function BookingForm({
       </div>
 
       {!isEdit && (
-        <fieldset className="grid gap-4 md:grid-cols-2">
+        <fieldset className="grid gap-4 md:grid-cols-3">
           <legend className="text-sm font-medium text-gray-700">
             Advance paid now (optional)
           </legend>
@@ -1012,6 +1014,28 @@ export function BookingForm({
             />
           </label>
 
+          <label className="space-y-1 text-sm">
+            <span className="font-medium text-gray-700">Received via</span>
+            <select
+              aria-label="Advance channel"
+              className={inputClass}
+              {...register('advance_channel', {
+                // Preset the usual method for the channel; it can still be changed.
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                  const method = methodForChannel(event.target.value);
+                  if (method) {
+                    setValue('advance_method', method);
+                  }
+                },
+              })}
+            >
+              {MANUAL_CHANNELS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="space-y-1 text-sm">
             <span className="font-medium text-gray-700">Method</span>
             <select

@@ -60,6 +60,9 @@ const optionalId = z.preprocess(
   z.number().int().positive().optional(),
 );
 
+/** Channels staff can choose by hand; `cashfree` is system-only. */
+export const manualChannelEnum = z.enum(['cash', 'shop_qr', 'pos', 'advance_qr', 'other']);
+
 /** Mirrors `AdminBookingCreate`. All money fields are integer paise. */
 export const bookingCreateSchema = z.object({
   location_id: z.number().int().positive(),
@@ -138,6 +141,8 @@ export const bookingCreateSchema = z.object({
       .optional(),
   ),
   advance_method: z.enum(['cash', 'upi', 'card', 'other']).default('upi'),
+  // Where the advance was received; required with an advance, default Shop QR.
+  advance_channel: manualChannelEnum.default('shop_qr'),
 });
 
 /** Input type before Zod applies defaults (what react-hook-form holds). */
@@ -151,14 +156,24 @@ export const acceptSchema = z.object({
 });
 export type AcceptValues = z.output<typeof acceptSchema>;
 
-/** Mirrors the payment-create body; amount is entered in rupees in the UI. */
-export const paymentFormSchema = z.object({
-  method: z.enum(['cash', 'upi', 'card', 'other']),
-  amount_rupees: z
-    .number({ invalid_type_error: 'Amount is required' })
-    .positive('Amount must be greater than zero'),
-  note: optionalText,
-});
+/**
+ * Mirrors the payment-create body; amount is entered in rupees in the UI. A
+ * channel is required. Cash method and cash channel must go together (the API
+ * enforces the same rule).
+ */
+export const paymentFormSchema = z
+  .object({
+    method: z.enum(['cash', 'upi', 'card', 'other']),
+    channel: manualChannelEnum,
+    amount_rupees: z
+      .number({ invalid_type_error: 'Amount is required' })
+      .positive('Amount must be greater than zero'),
+    note: optionalText,
+  })
+  .refine((v) => (v.method === 'cash') === (v.channel === 'cash'), {
+    path: ['channel'],
+    message: 'Cash method and Cash channel go together.',
+  });
 export type PaymentFormValues = z.output<typeof paymentFormSchema>;
 
 /** Mirrors `PaymentVoidRequest`; a blank/missing reason is rejected. */

@@ -475,6 +475,52 @@ describe('BookingForm', () => {
     expect(screen.queryByLabelText(/Extra minutes/)).not.toBeInTheDocument();
   });
 
+  it('defaults the advance channel to Shop QR and presets the method from it', () => {
+    renderForm();
+    const channel = screen.getByLabelText('Advance channel') as HTMLSelectElement;
+    expect(channel).toHaveValue('shop_qr');
+    expect(screen.getByLabelText('Advance method')).toHaveValue('upi');
+
+    fireEvent.change(channel, { target: { value: 'pos' } });
+    expect(screen.getByLabelText('Advance method')).toHaveValue('card');
+
+    fireEvent.change(channel, { target: { value: 'cash' } });
+    expect(screen.getByLabelText('Advance method')).toHaveValue('cash');
+
+    expect(Array.from(channel.options).map((o) => o.value)).not.toContain('cashfree');
+  });
+
+  it('submits the advance channel with the booking', async () => {
+    mockBookingMode = 'slot';
+    const onSubmit = vi.fn();
+    renderForm(onSubmit);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Plan' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Slot' }), {
+      target: { value: '7' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Booking name' }), {
+      target: { value: 'Priya S' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Phone' }), {
+      target: { value: '9876543210' },
+    });
+    fireEvent.change(screen.getByLabelText('Advance in rupees'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(screen.getByLabelText('Advance channel'), {
+      target: { value: 'advance_qr' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create booking' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const values = onSubmit.mock.calls[0][0];
+    expect(values.advance_channel).toBe('advance_qr');
+    expect(values.advance_method).toBe('upi');
+    expect(values.advance_rupees).toBe(500);
+  });
+
   it('submits the extra minutes and price for an open-mode booking', async () => {
     mockBookingMode = 'open';
     mockRole = 'admin';

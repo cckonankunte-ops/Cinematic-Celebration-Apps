@@ -5,11 +5,17 @@
  * hook) and closes.
  */
 
+import type { ChangeEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
 import { ApiError } from '@/api/client';
 import { rupeesToPaise } from '@/lib/money';
+import {
+  DEFAULT_CHANNEL,
+  MANUAL_CHANNELS,
+  methodForChannel,
+} from '@/lib/payment-channels';
 import { useRecordPayment } from './booking-queries';
 import { paymentFormSchema, type PaymentFormValues } from './booking-schema';
 
@@ -30,10 +36,12 @@ export function PaymentDialog({
     handleSubmit,
     reset,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PaymentFormValues>({
     resolver: zodResolver(paymentFormSchema),
-    defaultValues: { method: 'upi' },
+    // Shop QR is the most common way money is received, so it is preselected.
+    defaultValues: { method: 'upi', channel: DEFAULT_CHANNEL },
   });
 
   if (!open) {
@@ -44,6 +52,7 @@ export function PaymentDialog({
     try {
       await recordPayment.mutateAsync({
         method: values.method,
+        channel: values.channel,
         amount_paise: rupeesToPaise(values.amount_rupees),
         note: values.note,
       });
@@ -67,6 +76,32 @@ export function PaymentDialog({
         className="w-full max-w-sm space-y-4 rounded-lg bg-white p-5 shadow-lg"
       >
         <h2 className="text-base font-semibold text-gray-900">Record payment</h2>
+
+        <div className="space-y-1">
+          <label htmlFor="channel" className="block text-sm font-medium text-gray-700">
+            Received via
+          </label>
+          <select
+            id="channel"
+            className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+            {...register('channel', {
+              // Preset the usual method for the channel; it can still be changed.
+              onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                const method = methodForChannel(event.target.value);
+                if (method) {
+                  setValue('method', method);
+                }
+              },
+            })}
+          >
+            {MANUAL_CHANNELS.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          {errors.channel && <p className="text-xs text-red-600">{errors.channel.message}</p>}
+        </div>
 
         <div className="space-y-1">
           <label htmlFor="method" className="block text-sm font-medium text-gray-700">

@@ -7,6 +7,8 @@
  * any method added later), so new methods show up without code changes.
  */
 
+import type { PaymentChannelFilter } from '@/lib/payment-channels';
+
 export type BookingStatusName =
   | 'pending'
   | 'accepted'
@@ -100,4 +102,38 @@ export interface AnalyticsFilters {
   dateFrom: string;
   dateTo: string;
   statuses: BookingStatusName[];
+  /** Payment history only: none selected means every channel. */
+  channels?: PaymentChannelFilter[];
+}
+
+/** Payment history: every individual payment received in the range. */
+export interface PaymentHistoryRow {
+  id: number;
+  received_at: string; // ISO timestamp; shown in IST
+  booking_id: number;
+  booking_reference: string;
+  booking_name: string;
+  channel: string | null; // null = not specified (older payment)
+  method: string;
+  amount_paise: number; // negative on a reversal
+  recorded_by: string;
+  provider_ref: string | null;
+  note: string | null;
+  is_reversal: boolean;
+  is_voided: boolean;
+}
+
+export interface PaymentHistorySummary {
+  total_paise: number;
+  payment_count: number;
+  by_channel: Record<string, number>; // channel or "unspecified" to net paise
+}
+
+export interface PaymentHistoryResult {
+  rows: PaymentHistoryRow[];
+  summary: PaymentHistorySummary;
+  total_rows: number;
+  limit: number;
+  offset: number;
+  has_more: boolean;
 }

@@ -105,6 +105,16 @@ describe('PaymentHistory', () => {
     expect(screen.getByText(/Overpaid by/)).toBeInTheDocument();
   });
 
+  it('shows where each payment was received, and nothing for older payments', () => {
+    useAuthMock.mockReturnValue({ user: { role: 'admin' } });
+    const payments = makePayments();
+    payments[2] = { ...payments[2], channel: 'shop_qr' };
+    render(<PaymentHistory bookingId={9} payments={payments} totalPaise={30000} />);
+
+    expect(screen.getByText('Shop QR')).toBeInTheDocument();
+    expect(screen.queryByText('Not specified')).not.toBeInTheDocument();
+  });
+
   it('labels UPI in capitals and other methods capitalised', () => {
     useAuthMock.mockReturnValue({ user: { role: 'admin' } });
     render(<PaymentHistory bookingId={9} payments={makePayments()} totalPaise={30000} />);
