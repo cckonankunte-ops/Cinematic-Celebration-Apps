@@ -153,6 +153,15 @@ def test_recorded_payment_stores_channel_and_audits_it(db: Session) -> None:
     assert event.new_value["channel"] == "pos"
 
 
+def _seed_free_slot(db: Session):
+    """A branch, plan and slot with NO booking on it yet."""
+    loc = make_location(db)
+    plan = make_plan(db, loc.id)
+    slot = make_slot(db, plan.id)
+    db.commit()
+    return loc, plan, slot
+
+
 # --- Advance at booking creation (T4) ---------------------------------------
 def _create_request(loc_id: int, plan_id: int, slot_id: int, **advance) -> AdminBookingCreate:
     return AdminBookingCreate(
@@ -182,7 +191,7 @@ def test_advance_cash_channel_with_upi_method_is_rejected() -> None:
 
 
 def test_advance_stores_channel_and_derives_the_method(db: Session) -> None:
-    loc, plan, slot, _booking = _seed_booking(db)
+    loc, plan, slot = _seed_free_slot(db)
     admin = _admin(db)
 
     booking = booking_service.create_admin_booking(
@@ -205,7 +214,7 @@ def test_advance_stores_channel_and_derives_the_method(db: Session) -> None:
 
 
 def test_no_advance_means_no_payment_and_no_channel_needed(db: Session) -> None:
-    loc, plan, slot, _booking = _seed_booking(db)
+    loc, plan, slot = _seed_free_slot(db)
     admin = _admin(db)
     booking = booking_service.create_admin_booking(
         db, _create_request(loc.id, plan.id, slot.id), admin
