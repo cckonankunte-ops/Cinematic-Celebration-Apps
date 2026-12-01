@@ -15,9 +15,18 @@ import {
   DEFAULT_CHANNEL,
   MANUAL_CHANNELS,
   methodForChannel,
+  methodOptionsForChannel,
+  type PaymentMethodValue,
 } from '@/lib/payment-channels';
 import { useRecordPayment } from './booking-queries';
 import { paymentFormSchema, type PaymentFormValues } from './booking-schema';
+
+const METHOD_LABELS: Record<PaymentMethodValue, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  other: 'Other',
+};
 
 interface PaymentDialogProps {
   bookingId: number;
@@ -37,12 +46,15 @@ export function PaymentDialog({
     reset,
     setError,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<PaymentFormValues>({
     resolver: zodResolver(paymentFormSchema),
     // Shop QR is the most common way money is received, so it is preselected.
     defaultValues: { method: 'upi', channel: DEFAULT_CHANNEL },
   });
+
+  const methodOptions = methodOptionsForChannel(watch('channel'));
 
   if (!open) {
     return null;
@@ -103,21 +115,26 @@ export function PaymentDialog({
           {errors.channel && <p className="text-xs text-red-600">{errors.channel.message}</p>}
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="method" className="block text-sm font-medium text-gray-700">
-            Method
-          </label>
-          <select
-            id="method"
-            className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
-            {...register('method')}
-          >
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="card">Card</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        {/* The method follows the channel (Cash is cash, Shop QR is UPI...), so it
+            is only asked where it genuinely varies: a POS machine or "Other". */}
+        {methodOptions && (
+          <div className="space-y-1">
+            <label htmlFor="method" className="block text-sm font-medium text-gray-700">
+              Method
+            </label>
+            <select
+              id="method"
+              className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
+              {...register('method')}
+            >
+              {methodOptions.map((m) => (
+                <option key={m} value={m}>
+                  {METHOD_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div className="space-y-1">
           <label htmlFor="amount" className="block text-sm font-medium text-gray-700">

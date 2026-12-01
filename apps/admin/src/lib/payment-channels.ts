@@ -73,6 +73,24 @@ export function channelLabel(channel: string | null | undefined): string {
   return CHANNEL_LABELS[channel as PaymentChannelFilter] ?? channel;
 }
 
+/**
+ * Methods worth choosing for each channel, only where it genuinely varies: a POS
+ * machine takes card or UPI, and "Other" can be anything but cash. Every other
+ * channel has one obvious method, so the form hides the Method field for it.
+ * (Cash is never offered here: cash method and Cash channel go together.)
+ */
+const VARIABLE_METHODS: Partial<Record<ManualPaymentChannel, PaymentMethodValue[]>> = {
+  pos: ['card', 'upi'],
+  other: ['other', 'upi', 'card'],
+};
+
+/** The methods to offer for a channel, or null when the method is automatic. */
+export function methodOptionsForChannel(
+  channel: string | null | undefined,
+): PaymentMethodValue[] | null {
+  return VARIABLE_METHODS[channel as ManualPaymentChannel] ?? null;
+}
+
 /** The method to preset when the channel changes (unknown channels keep it). */
 export function methodForChannel(channel: string): PaymentMethodValue | null {
   return CHANNEL_DEFAULT_METHOD[channel as ManualPaymentChannel] ?? null;

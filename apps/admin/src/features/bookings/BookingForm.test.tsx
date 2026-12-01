@@ -475,19 +475,52 @@ describe('BookingForm', () => {
     expect(screen.queryByLabelText(/Extra minutes/)).not.toBeInTheDocument();
   });
 
-  it('defaults the advance channel to Shop QR and presets the method from it', () => {
+  it('defaults the advance channel to Shop QR and only asks for a method where it varies', () => {
     renderForm();
     const channel = screen.getByLabelText('Advance channel') as HTMLSelectElement;
     expect(channel).toHaveValue('shop_qr');
-    expect(screen.getByLabelText('Advance method')).toHaveValue('upi');
+    expect(screen.queryByLabelText('Advance method')).not.toBeInTheDocument();
 
+    // A POS machine takes card or UPI, so the method is asked, defaulting to Card.
     fireEvent.change(channel, { target: { value: 'pos' } });
     expect(screen.getByLabelText('Advance method')).toHaveValue('card');
 
+    // Cash has one obvious method, so the field goes away again.
     fireEvent.change(channel, { target: { value: 'cash' } });
-    expect(screen.getByLabelText('Advance method')).toHaveValue('cash');
+    expect(screen.queryByLabelText('Advance method')).not.toBeInTheDocument();
+
+    fireEvent.change(channel, { target: { value: 'other' } });
+    expect(screen.getByLabelText('Advance method')).toHaveValue('other');
 
     expect(Array.from(channel.options).map((o) => o.value)).not.toContain('cashfree');
+  });
+
+  it('sends the automatic method for a hidden-method channel', async () => {
+    mockBookingMode = 'slot';
+    const onSubmit = vi.fn();
+    renderForm(onSubmit);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Plan' }), {
+      target: { value: '3' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Slot' }), {
+      target: { value: '7' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Booking name' }), {
+      target: { value: 'Priya S' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Phone' }), {
+      target: { value: '9876543210' },
+    });
+    fireEvent.change(screen.getByLabelText('Advance in rupees'), {
+      target: { value: '500' },
+    });
+    fireEvent.change(screen.getByLabelText('Advance channel'), { target: { value: 'cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create booking' }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const values = onSubmit.mock.calls[0][0];
+    expect(values.advance_channel).toBe('cash');
+    expect(values.advance_method).toBe('cash');
   });
 
   it('submits the advance channel with the booking', async () => {

@@ -7,6 +7,7 @@ import {
   FILTER_CHANNELS,
   MANUAL_CHANNELS,
   methodForChannel,
+  methodOptionsForChannel,
 } from './payment-channels';
 
 describe('payment channels', () => {
@@ -51,6 +52,21 @@ describe('payment channels', () => {
 
   it('falls back to the raw value for an unknown future channel', () => {
     expect(channelLabel('new_gateway')).toBe('new_gateway');
+  });
+
+  it('asks for a method only for a POS machine or Other', () => {
+    expect(methodOptionsForChannel('pos')).toEqual(['card', 'upi']);
+    expect(methodOptionsForChannel('other')).toEqual(['other', 'upi', 'card']);
+    expect(methodOptionsForChannel('cash')).toBeNull();
+    expect(methodOptionsForChannel('shop_qr')).toBeNull();
+    expect(methodOptionsForChannel('advance_qr')).toBeNull();
+    expect(methodOptionsForChannel(undefined)).toBeNull();
+  });
+
+  it('never offers cash as a method where the channel is not Cash', () => {
+    for (const channel of ['pos', 'other']) {
+      expect(methodOptionsForChannel(channel)).not.toContain('cash');
+    }
   });
 
   it('presets the usual method for each manual channel', () => {

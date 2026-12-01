@@ -17,7 +17,13 @@ import { ApiError } from '@/api/client';
 import { todayIsoInIST } from '@/lib/dates';
 import { formatRupees, rupeesToPaise } from '@/lib/money';
 import { useDebounce } from '@/hooks/useDebounce';
-import { DEFAULT_CHANNEL, MANUAL_CHANNELS, methodForChannel } from '@/lib/payment-channels';
+import {
+  DEFAULT_CHANNEL,
+  MANUAL_CHANNELS,
+  methodForChannel,
+  methodOptionsForChannel,
+  type PaymentMethodValue,
+} from '@/lib/payment-channels';
 import { useAuth } from '@/features/auth/useAuth';
 import {
   bookingCreateSchema,
@@ -61,6 +67,13 @@ const inputClass =
   'w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none';
 
 /** Cake weight options: value is a count of half-kilos (1 = 0.5 kg … 6 = 3 kg). */
+const ADVANCE_METHOD_LABELS: Record<PaymentMethodValue, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  other: 'Other',
+};
+
 const CAKE_WEIGHT_OPTIONS = [1, 2, 3, 4, 5, 6] as const;
 
 function cakeWeightLabel(halfKg: number): string {
@@ -142,6 +155,8 @@ export function BookingForm({
   const { user } = useAuth();
   const canAddExtraTime =
     isOpenMode && (user?.role === 'admin' || user?.role === 'receptionist');
+  // The advance's method is automatic except for a POS machine or "Other".
+  const advanceMethodOptions = methodOptionsForChannel(watch('advance_channel'));
 
   // Slot mode: availability is scoped to plan + location + date so held slots
   // are flagged and rendered greyed-out / non-selectable.
@@ -1036,19 +1051,24 @@ export function BookingForm({
               ))}
             </select>
           </label>
-          <label className="space-y-1 text-sm">
-            <span className="font-medium text-gray-700">Method</span>
-            <select
-              aria-label="Advance method"
-              className={inputClass}
-              {...register('advance_method')}
-            >
-              <option value="cash">Cash</option>
-              <option value="upi">UPI</option>
-              <option value="card">Card</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
+          {/* The method follows the channel, so it is only asked where it varies:
+              a POS machine (card or UPI) or "Other". */}
+          {advanceMethodOptions && (
+            <label className="space-y-1 text-sm">
+              <span className="font-medium text-gray-700">Method</span>
+              <select
+                aria-label="Advance method"
+                className={inputClass}
+                {...register('advance_method')}
+              >
+                {advanceMethodOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {ADVANCE_METHOD_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </fieldset>
       )}
 
