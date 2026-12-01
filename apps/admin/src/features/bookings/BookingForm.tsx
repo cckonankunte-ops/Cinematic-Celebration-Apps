@@ -66,7 +66,7 @@ interface BookingFormProps {
 const inputClass =
   'w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none';
 
-/** Cake weight options: value is a count of half-kilos (1 = 0.5 kg … 6 = 3 kg). */
+/** Labels for the Method choices shown when the channel is a POS machine or Other. */
 const ADVANCE_METHOD_LABELS: Record<PaymentMethodValue, string> = {
   cash: 'Cash',
   upi: 'UPI',
@@ -74,6 +74,7 @@ const ADVANCE_METHOD_LABELS: Record<PaymentMethodValue, string> = {
   other: 'Other',
 };
 
+/** Cake weight options: value is a count of half-kilos (1 = 0.5 kg … 6 = 3 kg). */
 const CAKE_WEIGHT_OPTIONS = [1, 2, 3, 4, 5, 6] as const;
 
 function cakeWeightLabel(halfKg: number): string {
