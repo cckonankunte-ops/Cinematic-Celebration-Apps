@@ -434,6 +434,11 @@ class BookingRead(BaseModel):
     amount_paid_paise: int
     amount_due_paise: int  # may be negative = overpaid
     is_paid: bool
+    # 'manual' (staff confirm the money) or 'gateway' (paid online).
+    payment_mode: str = "manual"
+    # Money is on this booking but it should not keep it (late or extra online
+    # payment). Staff refund it in the gateway dashboard, then void the entry.
+    needs_refund: bool = False
     items: list[BookingItemRead]
     payments: list[PaymentRead]
     created_at: datetime

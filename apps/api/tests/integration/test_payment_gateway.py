@@ -578,3 +578,26 @@ def test_the_manual_expiry_job_ignores_gateway_bookings(db: Session, fake) -> No
     assert expire_pending_bookings(db) == 0
     db.refresh(booking)
     assert booking.status == "pending"
+
+
+# --- admin: refund flag ----------------------------------------------------------------------
+def test_the_refund_flag_shows_until_the_payment_is_voided(db: Session, fake) -> None:
+    booking = gateway_booking(db, status="rejected")
+    order = order_for(db, booking)
+    pg.confirm_paid(db, order=order, payment=gw_payment())
+    db.commit()
+
+    paid = payments_service.amount_paid_paise(db, booking.id)
+    assert payments_service.needs_refund(db, booking, paid) is True
+
+    # Once refunded and voided the ledger nets to zero and the flag clears.
+    assert payments_service.needs_refund(db, booking, 0) is False
+
+
+def test_an_ordinary_booking_is_never_flagged(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    order = order_for(db, booking)
+    pg.confirm_paid(db, order=order, payment=gw_payment())
+    db.commit()
+    paid = payments_service.amount_paid_paise(db, booking.id)
+    assert payments_service.needs_refund(db, booking, paid) is False

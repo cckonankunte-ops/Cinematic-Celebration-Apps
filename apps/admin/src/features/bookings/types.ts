@@ -66,6 +66,10 @@ export interface BookingRead {
   amount_paid_paise: number;
   amount_due_paise: number;
   is_paid: boolean;
+  /** 'manual' (staff confirm the money) or 'gateway' (paid online). */
+  payment_mode?: 'manual' | 'gateway';
+  /** Online money sits on a booking that should not keep it: refund, then void. */
+  needs_refund?: boolean;
   items: BookingItem[];
   payments: PaymentRead[];
   created_at: string;
@@ -117,6 +121,8 @@ export interface PaymentRead {
   received_at: string;
   recorded_by_user_id: number | null;
   provider: string | null;
+  /** Which payment account took an online payment (null for manual). */
+  provider_account?: string | null;
   provider_ref: string | null;
   note: string | null;
   reverses_payment_id: number | null;

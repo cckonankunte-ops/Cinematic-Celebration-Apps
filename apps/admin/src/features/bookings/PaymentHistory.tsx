@@ -121,6 +121,7 @@ function PaymentRow({ bookingId, payment, canVoid }: PaymentRowProps): JSX.Eleme
             {payment.channel && (
               <span className="ml-2 text-xs font-normal text-gray-500">
                 {channelLabel(payment.channel)}
+                {payment.provider_account ? ` (${payment.provider_account})` : ''}
               </span>
             )}
             {isReversal && (
