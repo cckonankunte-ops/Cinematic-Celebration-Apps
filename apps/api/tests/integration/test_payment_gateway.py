@@ -601,3 +601,31 @@ def test_an_ordinary_booking_is_never_flagged(db: Session, fake) -> None:
     db.commit()
     paid = payments_service.amount_paid_paise(db, booking.id)
     assert payments_service.needs_refund(db, booking, paid) is False
+
+
+# --- order expiry sent to the gateway ----------------------------------------------------------
+def test_the_gateway_order_stays_open_at_least_its_minimum(db: Session, fake) -> None:
+    booking = gateway_booking(db, hold_minutes=5)  # a short slot hold
+
+    info = pg.start_checkout(db, booking.id)
+
+    sent = fake.created[0].expires_at
+    assert sent is not None
+    assert sent - datetime.now(UTC) >= timedelta(minutes=pg.GATEWAY_MIN_ORDER_EXPIRY_MINUTES - 1)
+    db.refresh(booking)
+    order = db.execute(select(PaymentOrder)).scalar_one()
+    assert order.expires_at == sent
+    # The customer's countdown is the slot hold, not the longer order expiry.
+    assert info.expires_at == booking.hold_expires_at
+    assert booking.hold_expires_at - datetime.now(UTC) <= timedelta(minutes=6)
+
+
+def test_a_booking_is_not_released_while_its_order_is_still_open(db: Session, fake) -> None:
+    booking = _overdue(db)
+    order = order_for(db, booking)
+    fake.orders[order.provider_order_id] = OrderStatus(order.provider_order_id, "active")
+
+    report = pg.reconcile_before_expiry(db)
+
+    db.refresh(booking)
+    assert report.skipped == [booking.id] and booking.status == "pending"

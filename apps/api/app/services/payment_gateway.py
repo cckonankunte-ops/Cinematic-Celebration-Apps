@@ -62,8 +62,13 @@ from app.services.events import write_booking_event
 
 log = get_logger("app.services.payment_gateway")
 
-# Cashfree needs an order to stay open for at least this long.
+# A retry never leaves the customer less than this much time to pay.
 MIN_ORDER_MINUTES = 5
+# Cashfree rejects an order that expires in under about 15 minutes (verified in the
+# sandbox: 12 minutes rejected, 16 accepted). The order is therefore always open at
+# least this long, whatever the slot hold is; the hold (and the customer countdown)
+# stay as configured, and the expiry job waits for an open order before releasing.
+GATEWAY_MIN_ORDER_EXPIRY_MINUTES = 16
 # A retry may extend the hold, but never beyond this multiple of the normal hold.
 MAX_HOLD_MULTIPLE = 2
 
@@ -424,7 +429,7 @@ def start_checkout(db: Session, booking_id: int, *, now: datetime | None = None)
             mode=getattr(provider, "checkout_mode", ""),
             provider_order_id=latest.provider_order_id,
             amount_paise=latest.amount_paise,
-            expires_at=latest.expires_at,
+            expires_at=booking.hold_expires_at,
             attempt=latest.attempt,
         )
 
@@ -447,6 +452,10 @@ def start_checkout(db: Session, booking_id: int, *, now: datetime | None = None)
     if new_expiry > ceiling:
         raise ValidationFailedError("The time to pay has ended. Please book again.")
 
+    # What Cashfree is told: never shorter than its minimum, so an order can stay
+    # open a little past the slot hold. Late payments are handled by reconcile.
+    order_expiry = max(new_expiry, now + timedelta(minutes=GATEWAY_MIN_ORDER_EXPIRY_MINUTES))
+
     attempt = (latest.attempt + 1) if latest is not None else 1
     provider = get_payment_provider(account_key)
     site_url, api_url = _site_and_api_urls()
@@ -459,7 +468,7 @@ def start_checkout(db: Session, booking_id: int, *, now: datetime | None = None)
         branch_slug=location.slug if location else "",
         return_url=f"{site_url}/booking-status?token={booking.public_token}",
         notify_url=webhook_url(api_url, provider.name, account_key),
-        expires_at=new_expiry,
+        expires_at=order_expiry,
     )
     created = provider.create_order(request)  # may raise; nothing is changed yet
 
@@ -475,7 +484,7 @@ def start_checkout(db: Session, booking_id: int, *, now: datetime | None = None)
             amount_paise=request.amount_paise,
             status="active",
             attempt=attempt,
-            expires_at=new_expiry,
+            expires_at=order_expiry,
         )
     )
     db.commit()
