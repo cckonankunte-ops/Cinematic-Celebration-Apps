@@ -457,6 +457,18 @@
             "title": "Plan Id",
             "type": "integer"
           },
+          "replaces_token": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Token"
+          },
           "slot_id": {
             "anyOf": [
               {
@@ -1131,6 +1143,20 @@
         "title": "AvailableSlotsRequest",
         "type": "object"
       },
+      "BookingCancelResult": {
+        "description": "What happened when a customer gave up a held online booking.\n\noutcome: released | already_released | paid | in_progress | money_recorded |\nnot_online. Only the first two free the slot.",
+        "properties": {
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "BookingCancelResult",
+        "type": "object"
+      },
       "BookingCreate": {
         "description": "Public customer booking request (IDs + details only, no money).\n\nWindow source is slot_id (slot mode) OR start_time + duration_minutes (open\nmode); see PreviewBase for the structural rule. The location's booking_mode\ndecides which is required (service layer).",
         "properties": {
@@ -1280,6 +1306,18 @@
           "plan_id": {
             "title": "Plan Id",
             "type": "integer"
+          },
+          "replaces_token": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Token"
           },
           "slot_id": {
             "anyOf": [
@@ -5226,6 +5264,11 @@
             "title": "Name",
             "type": "string"
           },
+          "online_payment": {
+            "default": false,
+            "title": "Online Payment",
+            "type": "boolean"
+          },
           "opens_at": {
             "anyOf": [
               {
@@ -6582,6 +6625,11 @@
             "title": "Booking Name",
             "type": "string"
           },
+          "booking_reference": {
+            "default": "",
+            "title": "Booking Reference",
+            "type": "string"
+          },
           "can_retry": {
             "default": false,
             "title": "Can Retry",
@@ -6607,6 +6655,11 @@
             "default": 0,
             "title": "Kids",
             "type": "integer"
+          },
+          "payment_in_progress": {
+            "default": false,
+            "title": "Payment In Progress",
+            "type": "boolean"
           },
           "payment_mode": {
             "default": "manual",
@@ -13162,6 +13215,49 @@
           }
         },
         "summary": "Get Booking Status",
+        "tags": [
+          "public-bookings"
+        ]
+      }
+    },
+    "/api/v1/public/bookings/{public_token}/cancel": {
+      "post": {
+        "description": "Give up a held online booking so its slot is free again.\n\nOnly done when it is safe: unpaid, no payment under way, and the payment gateway\ncould be asked. Otherwise nothing changes and the outcome says why.",
+        "operationId": "cancel_booking_api_v1_public_bookings__public_token__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "public_token",
+            "required": true,
+            "schema": {
+              "title": "Public Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingCancelResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Booking",
         "tags": [
           "public-bookings"
         ]
