@@ -6,7 +6,7 @@ rate-limited to deter abuse; the status lookup is read-only with no external
 calls.
 """
 
-from fastapi import APIRouter, Body, Depends, Request, status
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
@@ -14,12 +14,15 @@ from app.core.ratelimit import limiter
 from app.schemas.booking import (
     BookingCreate,
     CustomerBookingResult,
+    PaymentCheckout,
     PriceBreakdownRead,
     PublicBookingStatus,
     PublicPreviewRequest,
 )
 from app.services import booking as booking_service
 from app.services import catalog as catalog_service
+from app.services import email as email_service
+from app.services import payment_gateway as gateway_service
 from app.services.payments import derive_amounts_for_booking
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-bookings"])
@@ -51,15 +54,46 @@ def preview_booking(
     return booking_service.preview_booking(db, body, is_customer=True)
 
 
+@router.post("/bookings/{public_token}/pay", response_model=PaymentCheckout)
+@limiter.limit("10/minute")
+def pay_booking(
+    request: Request,
+    public_token: str,
+    db: Session = Depends(get_db),
+) -> PaymentCheckout:
+    """Open (or resume) the online payment for a pending booking."""
+    booking = booking_service.get_booking_by_token(db, public_token)
+    info = gateway_service.start_checkout(db, booking.id)
+    return PaymentCheckout(
+        payment_session_id=info.payment_session_id,
+        gateway_mode=info.mode,
+        amount_paise=info.amount_paise,
+        expires_at=info.expires_at,
+    )
+
+
 @router.get("/bookings/{public_token}", response_model=PublicBookingStatus)
 @limiter.limit("30/minute")
 def get_booking_status(
     request: Request,
     public_token: str,
+    background_tasks: BackgroundTasks,
+    refresh: bool = False,
     db: Session = Depends(get_db),
 ) -> PublicBookingStatus:
-    """Read-only booking status lookup by public token (no external calls)."""
+    """Booking status by public token.
+
+    With ``refresh=true`` on a pending online booking, the payment gateway is asked
+    first (used when the customer returns from checkout). Without it, no external
+    calls are made.
+    """
     booking = booking_service.get_booking_by_token(db, public_token)
+    if refresh and booking.payment_mode == "gateway" and booking.status == "pending":
+        result = gateway_service.refresh_booking(db, booking.id)
+        if result.accepted_now:
+            background_tasks.add_task(email_service.send_confirmation, booking.id)
+        db.refresh(booking)
+    view = gateway_service.public_payment_view(db, booking)
     amounts = derive_amounts_for_booking(db, booking)
     plan_title, slot_description = catalog_service.booking_plan_and_slot_labels(
         db,
@@ -81,4 +115,9 @@ def get_booking_status(
         amount_paid_paise=amounts.amount_paid_paise,
         amount_due_paise=amounts.amount_due_paise,
         is_paid=amounts.is_paid,
+        payment_mode=view.payment_mode,
+        payment_state=view.payment_state,
+        advance_paise=booking.advance_paise,
+        hold_expires_at=view.hold_expires_at,
+        can_retry=view.can_retry,
     )

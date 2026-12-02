@@ -591,3 +591,60 @@ def reconcile_before_expiry(db: Session, *, now: datetime | None = None) -> Expi
             db.rollback()
             report.skipped.append(booking_id)
     return report
+
+
+# --- What the customer page shows ---------------------------------------------------------
+@dataclass(frozen=True)
+class PaymentView:
+    payment_mode: str
+    payment_state: str  # none | awaiting | failed | paid
+    hold_expires_at: datetime | None
+    can_retry: bool
+
+
+def public_payment_view(
+    db: Session, booking: Booking, *, now: datetime | None = None
+) -> PaymentView:
+    """The online-payment facts the customer status page needs."""
+    if booking.payment_mode != "gateway":
+        return PaymentView("manual", "none", None, False)
+    now = now or datetime.now(UTC)
+    latest = db.execute(
+        select(PaymentOrder)
+        .where(PaymentOrder.booking_id == booking.id)
+        .order_by(PaymentOrder.attempt.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    paid = payments_service.amount_paid_paise(db, booking.id) >= booking.advance_paise > 0
+    if paid or booking.status == "accepted":
+        state = "paid"
+    elif latest is not None and latest.status == "failed":
+        state = "failed"
+    else:
+        state = "awaiting"
+    holding = (
+        booking.status == "pending"
+        and booking.hold_expires_at is not None
+        and booking.hold_expires_at > now
+    )
+    can_retry = holding and state != "paid"  # /pay resumes an open order or starts a new one
+    return PaymentView("gateway", state, booking.hold_expires_at, can_retry)
+
+
+def refresh_booking(db: Session, booking_id: int) -> ReconcileResult:
+    """Ask the gateway about a pending online booking, apply the answer, commit.
+
+    Used when the customer returns from the checkout. A gateway outage is not an
+    error here: the page simply shows the last known state.
+    """
+    booking = _lock_booking(db, booking_id)
+    if booking.payment_mode != "gateway" or booking.status != "pending":
+        db.rollback()
+        return ReconcileResult()
+    try:
+        result = reconcile_booking(db, booking.id)
+    except GatewayUnavailableError:
+        db.rollback()
+        return ReconcileResult()
+    db.commit()
+    return result

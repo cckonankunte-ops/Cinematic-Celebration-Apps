@@ -210,6 +210,23 @@ class CustomerBookingResult(BaseModel):
     booking_token: str
     advance_paise: int
     payment_instructions: str
+    # Online payment (gateway bookings). payment_mode is 'manual' when the branch
+    # has no gateway or the gateway was unreachable (gateway_unavailable = True).
+    payment_mode: str = "manual"
+    payment_session_id: str | None = None
+    gateway_mode: str | None = None  # sandbox | production
+    online_amount_paise: int | None = None
+    hold_expires_at: datetime | None = None
+    gateway_unavailable: bool = False
+
+
+class PaymentCheckout(BaseModel):
+    """What the customer page needs to open the gateway checkout."""
+
+    payment_session_id: str
+    gateway_mode: str
+    amount_paise: int
+    expires_at: datetime
 
 
 class PublicBookingStatus(BaseModel):
@@ -226,6 +243,12 @@ class PublicBookingStatus(BaseModel):
     amount_paid_paise: int
     amount_due_paise: int  # may be negative = overpaid
     is_paid: bool
+    # Online payment state. payment_state: none (manual) | awaiting | failed | paid.
+    payment_mode: str = "manual"
+    payment_state: str = "none"
+    advance_paise: int = 0
+    hold_expires_at: datetime | None = None
+    can_retry: bool = False
 
 
 class ContactCreate(BaseModel):

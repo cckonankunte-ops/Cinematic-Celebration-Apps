@@ -31,6 +31,7 @@ from app.routers.public import contact as public_contact
 from app.routers.public import leads as public_leads
 from app.routers.public import locations as public_locations
 from app.routers.public import plans as public_plans
+from app.routers.webhooks import gateway as webhooks_gateway
 
 log = get_logger("app.main")
 
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(public_bookings.router)
     app.include_router(public_contact.router)
     app.include_router(public_leads.router)
+    app.include_router(webhooks_gateway.router)
     app.include_router(admin_catalog.router)
     app.include_router(admin_users.router)
     app.include_router(admin_bookings.router)
