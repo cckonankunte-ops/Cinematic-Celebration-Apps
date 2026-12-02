@@ -667,6 +667,12 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
         duration_minutes=duration_minutes,
         actor=ActorKind.PUBLIC,
     )
+    # A customer starting a new booking gives up the online hold they were paying
+    # for (when that is safe), so they can re-pick the same slot and never block two.
+    from app.services import payment_gateway as gateway_service  # lazy: avoids a cycle
+
+    if data.replaces_token:
+        gateway_service.release_for_replacement(db, data.replaces_token)
     _assert_no_overlap(
         db,
         location_id=data.location_id,
@@ -707,8 +713,6 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
 
     # Online payment: a branch mapped to a gateway account takes the advance
     # online (server-computed amount) and holds the slot for GATEWAY_HOLD_MINUTES.
-    from app.services import payment_gateway as gateway_service  # lazy: avoids a cycle
-
     account_key = get_payment_config().account_key_for_branch(location.slug)
     use_gateway = (
         not get_payment_config().get(account_key).is_manual and price.total_paise > 0

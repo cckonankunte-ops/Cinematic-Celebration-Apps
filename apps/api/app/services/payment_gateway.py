@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import (
+    GatewayRejectedError,
     GatewayUnavailableError,
     SlotUnavailableError,
     ValidationFailedError,
@@ -599,8 +600,11 @@ def reconcile_before_expiry(db: Session, *, now: datetime | None = None) -> Expi
                 leads_service.on_booking_status_changed(db, booking, "expired")
                 db.commit()
                 report.expired.append(booking_id)
-        except GatewayUnavailableError:
+        except (GatewayUnavailableError, GatewayRejectedError):
+            # Cannot be checked (outage, or the gateway refused the lookup): leave this
+            # booking for the next run and carry on with the others.
             db.rollback()
+            log.warning("expiry_gateway_check_failed", booking_id=booking_id)
             report.skipped.append(booking_id)
     return report
 
@@ -655,8 +659,119 @@ def refresh_booking(db: Session, booking_id: int) -> ReconcileResult:
         return ReconcileResult()
     try:
         result = reconcile_booking(db, booking.id)
-    except GatewayUnavailableError:
+    except (GatewayUnavailableError, GatewayRejectedError):
         db.rollback()
         return ReconcileResult()
     db.commit()
     return result
+
+
+# --- Giving up a held booking ---------------------------------------------------------------
+ReleaseStatus = Literal[
+    "released",  # the slot is free again
+    "already_released",  # it was already expired, rejected or cancelled
+    "paid",  # it is paid and confirmed; it cannot be given up here
+    "in_progress",  # a payment is being processed right now
+    "money_recorded",  # money is on it (for example a part payment); staff must settle it
+    "unavailable",  # the gateway could not be asked, so nothing was changed
+    "not_online",  # a manual booking; staff handle it
+]
+
+
+@dataclass(frozen=True)
+class ReleaseOutcome:
+    status: ReleaseStatus
+    accepted_now: bool = False
+    booking_id: int | None = None
+
+
+def release_booking(
+    db: Session, booking_id: int, *, reason: str = "released by the customer"
+) -> ReleaseOutcome:
+    """Give up a held online booking so its slot is free at once. Commits.
+
+    Only done when it is safe: the booking is still pending, has no money recorded,
+    and the gateway (asked directly) shows no payment and none under way. A booking
+    that turns out to be paid is accepted instead, never cancelled. If the gateway
+    cannot be asked, nothing changes: an unknown state is never treated as unpaid.
+    """
+    booking = _lock_booking(db, booking_id)
+
+    def done(status: ReleaseStatus, *, accepted_now: bool = False) -> ReleaseOutcome:
+        return ReleaseOutcome(status, accepted_now=accepted_now, booking_id=booking_id)
+
+    if booking.payment_mode != "gateway":
+        db.rollback()
+        return done("not_online")
+    if booking.status == "accepted":
+        db.rollback()
+        return done("paid")
+    if booking.status != "pending":
+        db.rollback()
+        return done("already_released")
+    if payments_service.amount_paid_paise(db, booking.id) > 0:
+        db.rollback()
+        return done("money_recorded")
+
+    try:
+        result = reconcile_booking(db, booking.id)
+    except (GatewayUnavailableError, GatewayRejectedError):
+        db.rollback()
+        return done("unavailable")
+    if result.paid:
+        # The gateway has the money: this booking is confirmed, not released.
+        status: ReleaseStatus = "paid" if booking.status == "accepted" else "money_recorded"
+        db.commit()
+        return done(status, accepted_now=result.accepted_now)
+    if result.attempt_pending:
+        db.commit()
+        return done("in_progress")
+
+    booking.status = "cancelled"
+    for order in db.execute(
+        select(PaymentOrder).where(
+            PaymentOrder.booking_id == booking.id, PaymentOrder.status == "active"
+        )
+    ).scalars():
+        order.status = "expired"
+    write_booking_event(
+        db,
+        booking.id,
+        "cancelled",
+        old_value={"status": "pending"},
+        new_value={"status": "cancelled", "reason": reason},
+    )
+    leads_service.on_booking_status_changed(db, booking, "cancelled")
+    db.commit()
+    return done("released")
+
+
+def release_for_replacement(db: Session, public_token: str) -> None:
+    """Free the hold a customer is walking away from by starting a new booking.
+
+    The token proves they own the old booking (it is a secret only their browser
+    knows). This is a courtesy and must never get in the way of the new booking: a
+    bad token, a booking that cannot be released, or a gateway outage simply leaves
+    the old hold to time out as usual.
+    """
+    booking_id = db.execute(
+        select(Booking.id).where(Booking.public_token == public_token)
+    ).scalar_one_or_none()
+    if booking_id is None:
+        return
+    try:
+        outcome = release_booking(
+            db, booking_id, reason="customer started a new booking"
+        )
+    except Exception:  # noqa: BLE001 - never block the new booking
+        db.rollback()
+        log.warning("release_for_replacement_failed", booking_id=booking_id)
+        return
+    if outcome.accepted_now:
+        # The old booking was paid after all: send its confirmation as usual.
+        from app.services import email as email_service
+
+        try:
+            email_service.send_confirmation(booking_id)
+        except Exception:  # noqa: BLE001 - email must never fail a booking
+            log.warning("confirmation_email_failed", booking_id=booking_id)

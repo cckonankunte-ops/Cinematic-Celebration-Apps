@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import (
+    GatewayRejectedError,
     GatewayUnavailableError,
     ValidationFailedError,
     WebhookSignatureError,
@@ -52,6 +53,7 @@ class FakeProvider:
         self.orders: dict[str, OrderStatus] = {}
         self.created: list[OrderRequest] = []
         self.down = False
+        self.rejected_orders: set[str] = set()  # lookups the gateway refuses (4xx)
         self.event: WebhookEvent | None = None
         self.bad_signature = False
 
@@ -69,6 +71,8 @@ class FakeProvider:
     def get_order(self, provider_order_id: str) -> OrderStatus:
         if self.down:
             raise GatewayUnavailableError("down")
+        if provider_order_id in self.rejected_orders:
+            raise GatewayRejectedError("Cashfree rejected the request (order_not_found).")
         return self.orders.get(provider_order_id, OrderStatus(provider_order_id, "unknown"))
 
     def verify_webhook(self, raw_body: bytes, headers) -> WebhookEvent:
@@ -629,3 +633,102 @@ def test_a_booking_is_not_released_while_its_order_is_still_open(db: Session, fa
 
     db.refresh(booking)
     assert report.skipped == [booking.id] and booking.status == "pending"
+
+
+# --- giving up a held booking ------------------------------------------------------------------
+def test_an_unpaid_hold_can_be_released(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    order = order_for(db, booking)
+
+    outcome = pg.release_booking(db, booking.id)
+
+    db.refresh(booking)
+    db.refresh(order)
+    assert outcome.status == "released"
+    assert booking.status == "cancelled" and order.status == "expired"
+    assert events(db, booking.id, "cancelled") == 1
+    assert pg.release_booking(db, booking.id).status == "already_released"
+    assert events(db, booking.id, "cancelled") == 1  # not written twice
+
+
+def test_a_hold_with_a_payment_under_way_is_not_released(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    order = order_for(db, booking)
+    fake.orders[order.provider_order_id] = OrderStatus(
+        order.provider_order_id, "active", (gw_payment(status="pending"),)
+    )
+
+    outcome = pg.release_booking(db, booking.id)
+
+    db.refresh(booking)
+    assert outcome.status == "in_progress" and booking.status == "pending"
+
+
+def test_a_hold_the_gateway_shows_as_paid_is_confirmed_not_released(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    order = order_for(db, booking)
+    settle(fake, order, gw_payment())
+
+    outcome = pg.release_booking(db, booking.id)
+
+    db.refresh(booking)
+    assert (outcome.status, outcome.accepted_now) == ("paid", True)
+    assert booking.status == "accepted" and ledger(db, booking.id) == 1
+
+
+def test_an_unreachable_gateway_never_releases_a_hold(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    order_for(db, booking)
+    fake.down = True
+
+    outcome = pg.release_booking(db, booking.id)
+
+    db.refresh(booking)
+    assert outcome.status == "unavailable" and booking.status == "pending"
+
+
+def test_a_hold_with_money_recorded_is_not_released(db: Session, fake) -> None:
+    booking = gateway_booking(db, advance=100000)
+    order = order_for(db, booking, amount=100000)
+    pg.confirm_paid(db, order=order, payment=gw_payment(amount=50000))  # part payment
+    db.commit()
+
+    outcome = pg.release_booking(db, booking.id)
+
+    db.refresh(booking)
+    assert outcome.status == "money_recorded" and booking.status == "pending"
+
+
+def test_a_manual_booking_is_not_released_online(db: Session, fake) -> None:
+    booking = gateway_booking(db)
+    booking.payment_mode = "manual"
+    db.commit()
+    assert pg.release_booking(db, booking.id).status == "not_online"
+
+
+def test_a_late_payment_after_release_is_kept_and_flagged(db: Session, fake) -> None:
+    """The customer released the hold, then paid anyway on the still-open order."""
+    booking = gateway_booking(db)
+    order = order_for(db, booking)
+    pg.release_booking(db, booking.id)
+
+    outcome = pg.confirm_paid(db, order=order, payment=gw_payment())
+    db.commit()
+
+    db.refresh(booking)
+    assert outcome.status == "needs_refund" and booking.status == "cancelled"
+    assert ledger(db, booking.id) == 1
+    assert events(db, booking.id, "payment_needs_refund") == 1
+
+
+def test_one_unreadable_order_does_not_stop_the_expiry_run(db: Session, fake) -> None:
+    bad = _overdue(db)
+    bad_order = order_for(db, bad)
+    good = _overdue(db)
+    order_for(db, good)
+    fake.rejected_orders.add(bad_order.provider_order_id)
+
+    report = pg.reconcile_before_expiry(db)
+
+    assert bad.id in report.skipped
+    assert good.id in report.expired

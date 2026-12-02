@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BookingStatus from './BookingStatus';
 import { publicApi, type BookingStatus as Status } from '../../lib/api';
@@ -127,6 +127,44 @@ describe('BookingStatus online payment', () => {
     expect(notice).toHaveTextContent(/your booking is confirmed/i);
     expect(notice).toHaveTextContent('CC-HUL-20251225-AB12');
     expect(notice).not.toHaveTextContent(/email/i);
+  });
+
+  it('lets the customer give the slot up and shows it is released', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus')
+      .mockResolvedValueOnce(online({}))
+      .mockResolvedValue(online({ status: 'cancelled', can_retry: false }));
+    const cancel = vi
+      .spyOn(publicApi, 'cancelBooking')
+      .mockResolvedValue({ outcome: 'released' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BookingStatus />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /cancel and choose another slot/i }),
+    );
+
+    expect(await screen.findByText(/this booking has been cancelled/i)).toBeInTheDocument();
+    expect(cancel).toHaveBeenCalledWith('tok');
+    expect(screen.getByRole('link', { name: /make a new booking/i })).toHaveAttribute(
+      'href',
+      '/book',
+    );
+  });
+
+  it('explains why a booking cannot be cancelled and keeps the hold', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    vi.spyOn(publicApi, 'cancelBooking').mockResolvedValue({ outcome: 'in_progress' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BookingStatus />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /cancel and choose another slot/i }),
+    );
+
+    expect(await screen.findByText(/being processed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pay ₹500/i })).toBeInTheDocument();
   });
 
   it('shows nothing extra for a manual booking', async () => {

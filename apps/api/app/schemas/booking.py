@@ -181,6 +181,9 @@ class BookingCreate(BaseModel):
     coupon_code: str | None = None
     # Lead CRM: token from wizard Step 1, links this request to its lead.
     lead_token: str | None = Field(default=None, max_length=64)
+    # Token of a booking this browser was paying for. Starting a new booking gives
+    # that hold up (when it is safe to), so a customer never blocks two slots.
+    replaces_token: str | None = Field(default=None, max_length=64)
 
     @field_validator("phone")
     @classmethod
@@ -218,6 +221,16 @@ class CustomerBookingResult(BaseModel):
     online_amount_paise: int | None = None
     hold_expires_at: datetime | None = None
     gateway_unavailable: bool = False
+
+
+class BookingCancelResult(BaseModel):
+    """What happened when a customer gave up a held online booking.
+
+    outcome: released | already_released | paid | in_progress | money_recorded |
+    not_online. Only the first two free the slot.
+    """
+
+    outcome: str
 
 
 class PaymentCheckout(BaseModel):

@@ -3,7 +3,7 @@
  * Kept free of React so they are easy to test.
  */
 
-import type { BookingStatus } from './api';
+import type { BookingStatus, CancelOutcome } from './api';
 
 export type PaymentBanner =
   | 'none' // manual booking: no online state to show
@@ -11,6 +11,7 @@ export type PaymentBanner =
   | 'processing' // payment in flight or just returned: keep checking
   | 'awaiting' // not paid yet, hold running: offer "Pay now"
   | 'failed' // last attempt failed, hold running: offer "Try again"
+  | 'released' // the customer gave the slot up
   | 'ended'; // hold over without payment
 
 /** `mm:ss` left until the hold ends (never negative). */
@@ -37,6 +38,9 @@ export function paymentBanner(status: BookingStatus, now: number): PaymentBanner
   if (status.payment_state === 'paid' || status.status === 'accepted') {
     return 'confirmed';
   }
+  if (status.status === 'cancelled') {
+    return 'released';
+  }
   if (status.status !== 'pending') {
     return 'ended';
   }
@@ -54,6 +58,34 @@ export function paymentBanner(status: BookingStatus, now: number): PaymentBanner
     return 'failed';
   }
   return 'awaiting';
+}
+
+/** True when giving the booking up freed its slot. */
+export function wasReleased(outcome: CancelOutcome): boolean {
+  return outcome === 'released' || outcome === 'already_released';
+}
+
+/** Plain-language reason a hold could not be given up (null when it was). */
+export function cancelRefusal(outcome: CancelOutcome): string | null {
+  switch (outcome) {
+    case 'released':
+    case 'already_released':
+      return null;
+    case 'in_progress':
+      return (
+        'A payment is being processed for this booking, so it cannot be cancelled ' +
+        'right now. Please wait a minute and check again.'
+      );
+    case 'paid':
+      return 'This booking has already been paid and is confirmed.';
+    case 'money_recorded':
+      return (
+        'Some money has already been received for this booking, so it cannot be ' +
+        'cancelled here. Please contact us.'
+      );
+    default:
+      return 'This booking cannot be cancelled here. Please contact us.';
+  }
 }
 
 /** Matches the server's GATEWAY_GRACE_MINUTES default. */

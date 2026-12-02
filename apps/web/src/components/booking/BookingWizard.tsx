@@ -11,6 +11,7 @@ import {
 } from '../../lib/api';
 import { formatDate, formatRupees, todayIsoInIST } from '../../lib/formatters';
 import { getLeadToken, sendStep1Lead } from '../../lib/lead-capture';
+import { forgetPendingBooking, readPendingBooking } from '../../lib/pending-booking';
 import { isValidIndianMobile } from '../../lib/phone';
 import BookingSummary from './BookingSummary';
 import CakePicker from './CakePicker';
@@ -392,7 +393,12 @@ export default function BookingWizard() {
         special_decor: draft.specialDecor,
         combos: draft.comboIds.map((id) => ({ id })),
         lead_token: getLeadToken() ?? undefined,
+        // Starting a new booking gives up the one still waiting for payment.
+        replaces_token: readPendingBooking() ?? undefined,
       });
+      if (res.payment_mode !== 'gateway') {
+        forgetPendingBooking();
+      }
       setResult(res);
     } catch (err) {
       const message =

@@ -336,3 +336,166 @@ def test_a_pending_attempt_is_reported_as_in_progress(
     assert body["status"] == "pending"
     # Without a refresh the page makes no gateway call, so it cannot know.
     assert _status(client, token).json()["payment_in_progress"] is False
+
+
+# --- giving up a held booking, and replacing it with a new one --------------------------------
+def _post_booking(client: TestClient, ids: tuple[int, int, int], **extra):
+    return client.post(
+        "/api/v1/public/bookings", json={**_payload(*ids), **extra}, headers=_ORIGIN
+    )
+
+
+def _next_day() -> str:
+    return (future_date() + timedelta(days=1)).isoformat()
+
+
+def _by_token(db: Session, token: str) -> Booking:
+    db.expire_all()
+    return db.execute(select(Booking).where(Booking.public_token == token)).scalar_one()
+
+
+def _cancel(client: TestClient, token: str):
+    return client.post(f"/api/v1/public/bookings/{token}/cancel")
+
+
+def test_cancelling_frees_the_slot_for_a_new_booking(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+    assert _post_booking(client, ids).status_code == 409  # their own hold blocks it
+
+    resp = _cancel(client, first)
+
+    assert resp.status_code == 200 and resp.json()["outcome"] == "released"
+    assert _by_token(db, first).status == "cancelled"
+    assert _post_booking(client, ids).status_code == 201
+    assert _cancel(client, first).json()["outcome"] == "already_released"
+
+
+def test_cancelling_is_refused_while_a_payment_is_under_way(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    token = _book(client, db)["booking_token"]
+    order = db.execute(select(PaymentOrder)).scalar_one()
+    online.orders[order.provider_order_id] = OrderStatus(
+        order.provider_order_id, "active", (gw_payment(status="pending"),)
+    )
+
+    resp = _cancel(client, token)
+
+    assert resp.json()["outcome"] == "in_progress"
+    assert _by_token(db, token).status == "pending"
+
+
+def test_cancelling_a_paid_booking_confirms_it_instead(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    token = _book(client, db)["booking_token"]
+    order = db.execute(select(PaymentOrder)).scalar_one()
+    online.orders[order.provider_order_id] = OrderStatus(
+        order.provider_order_id, "paid", (gw_payment(),)
+    )
+
+    resp = _cancel(client, token)
+
+    assert resp.json()["outcome"] == "paid"
+    assert _by_token(db, token).status == "accepted"
+    assert db.query(Payment).count() == 1
+
+
+def test_cancelling_when_the_gateway_is_down_changes_nothing(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    token = _book(client, db)["booking_token"]
+    online.down = True
+
+    resp = _cancel(client, token)
+
+    assert resp.status_code == 503
+    assert _by_token(db, token).status == "pending"
+
+
+def test_cancelling_an_unknown_booking_is_404(client: TestClient, online: FakeProvider) -> None:
+    assert _cancel(client, "nope").status_code == 404
+
+
+def test_a_manual_booking_cannot_be_cancelled_online(client: TestClient, db: Session) -> None:
+    token = _book(client, db)["booking_token"]
+    assert _cancel(client, token).json()["outcome"] == "not_online"
+    assert _by_token(db, token).status == "pending"
+
+
+def test_a_new_booking_replaces_the_old_hold_on_the_same_slot(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+
+    resp = _post_booking(client, ids, replaces_token=first)
+
+    assert resp.status_code == 201 and resp.json()["payment_mode"] == "gateway"
+    assert _by_token(db, first).status == "cancelled"
+    assert _by_token(db, resp.json()["booking_token"]).status == "pending"
+
+
+def test_a_new_booking_for_another_day_also_gives_up_the_old_hold(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+
+    resp = _post_booking(client, ids, replaces_token=first, booking_date=_next_day())
+
+    assert resp.status_code == 201
+    assert _by_token(db, first).status == "cancelled"
+
+
+def test_without_the_token_the_old_hold_stays(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+
+    resp = _post_booking(client, ids, booking_date=_next_day())
+
+    assert resp.status_code == 201
+    assert _by_token(db, first).status == "pending"
+
+
+def test_a_made_up_token_is_ignored(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    assert _post_booking(client, ids, replaces_token="made-up").status_code == 201
+
+
+def test_a_hold_with_a_payment_under_way_is_not_replaced(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+    order = db.execute(select(PaymentOrder)).scalar_one()
+    online.orders[order.provider_order_id] = OrderStatus(
+        order.provider_order_id, "active", (gw_payment(status="pending"),)
+    )
+
+    same_slot = _post_booking(client, ids, replaces_token=first)
+    other_day = _post_booking(client, ids, replaces_token=first, booking_date=_next_day())
+
+    assert same_slot.status_code == 409
+    assert other_day.status_code == 201
+    assert _by_token(db, first).status == "pending"
+
+
+def test_a_gateway_outage_leaves_the_old_hold_alone(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    ids = _seed(db)
+    first = _post_booking(client, ids).json()["booking_token"]
+    online.down = True
+
+    resp = _post_booking(client, ids, replaces_token=first, booking_date=_next_day())
+
+    assert resp.status_code == 201  # the new booking is never blocked by it
+    assert _by_token(db, first).status == "pending"

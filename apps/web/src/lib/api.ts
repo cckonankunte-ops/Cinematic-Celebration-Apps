@@ -271,6 +271,11 @@ export interface BookingCreate {
   combos: ComboSelection[];
   /** Step 1 lead token (lead-crm R2.8); links the booking to its lead. */
   lead_token?: string;
+  /**
+   * Token of the booking this browser was paying for. Starting a new booking
+   * gives that hold up (when safe), so a customer never blocks two slots.
+   */
+  replaces_token?: string;
 }
 
 /** Landing attribution sent with leads (see `lib/landing.ts`). */
@@ -388,6 +393,20 @@ export interface BookingResult {
   gateway_unavailable: boolean;
 }
 
+/** What happened when a held online booking was given up. */
+export type CancelOutcome =
+  | 'released'
+  | 'already_released'
+  | 'paid'
+  | 'in_progress'
+  | 'money_recorded'
+  | 'not_online';
+
+/** POST /public/bookings/{token}/cancel */
+export interface CancelResult {
+  outcome: CancelOutcome;
+}
+
 /** POST /public/bookings/{token}/pay */
 export interface PaymentCheckout {
   payment_session_id: string;
@@ -503,6 +522,11 @@ export const publicApi = {
     const query = refresh ? '?refresh=true' : '';
     return api.get<BookingStatus>(
       `${PUBLIC}/bookings/${encodeURIComponent(token)}${query}`,
+    );
+  },
+  cancelBooking(token: string): Promise<CancelResult> {
+    return api.post<CancelResult>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}/cancel`,
     );
   },
   payBooking(token: string): Promise<PaymentCheckout> {

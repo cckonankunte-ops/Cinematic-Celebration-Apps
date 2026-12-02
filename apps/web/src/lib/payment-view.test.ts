@@ -1,10 +1,12 @@
 ﻿import { describe, expect, it } from 'vitest';
 import type { BookingStatus } from './api';
 import {
+  cancelRefusal,
   formatCountdown,
   holdMsLeft,
   paymentBanner,
   shouldPoll,
+  wasReleased,
 } from './payment-view';
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
@@ -86,6 +88,28 @@ describe('paymentBanner', () => {
   });
   it('ends for an expired booking', () => {
     expect(paymentBanner(status({ status: 'expired' }), NOW)).toBe('ended');
+  });
+  it('says released for a cancelled booking', () => {
+    expect(paymentBanner(status({ status: 'cancelled', can_retry: false }), NOW)).toBe(
+      'released',
+    );
+  });
+});
+
+describe('giving a hold up', () => {
+  it('counts released and already released as freeing the slot', () => {
+    expect(wasReleased('released')).toBe(true);
+    expect(wasReleased('already_released')).toBe(true);
+    expect(wasReleased('in_progress')).toBe(false);
+    expect(wasReleased('paid')).toBe(false);
+  });
+  it('explains every refusal, and none when it worked', () => {
+    expect(cancelRefusal('released')).toBeNull();
+    expect(cancelRefusal('already_released')).toBeNull();
+    expect(cancelRefusal('in_progress')).toMatch(/being processed/i);
+    expect(cancelRefusal('paid')).toMatch(/already been paid/i);
+    expect(cancelRefusal('money_recorded')).toMatch(/contact us/i);
+    expect(cancelRefusal('not_online')).toMatch(/contact us/i);
   });
 });
 describe('shouldPoll', () => {

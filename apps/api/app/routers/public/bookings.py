@@ -10,8 +10,10 @@ from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.errors import GatewayUnavailableError
 from app.core.ratelimit import limiter
 from app.schemas.booking import (
+    BookingCancelResult,
     BookingCreate,
     CustomerBookingResult,
     PaymentCheckout,
@@ -70,6 +72,30 @@ def pay_booking(
         amount_paise=info.amount_paise,
         expires_at=info.expires_at,
     )
+
+
+@router.post("/bookings/{public_token}/cancel", response_model=BookingCancelResult)
+@limiter.limit("10/minute")
+def cancel_booking(
+    request: Request,
+    public_token: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> BookingCancelResult:
+    """Give up a held online booking so its slot is free again.
+
+    Only done when it is safe: unpaid, no payment under way, and the payment gateway
+    could be asked. Otherwise nothing changes and the outcome says why.
+    """
+    booking = booking_service.get_booking_by_token(db, public_token)
+    outcome = gateway_service.release_booking(db, booking.id)
+    if outcome.status == "unavailable":
+        raise GatewayUnavailableError(
+            "We could not check your payment just now. Please try again in a minute."
+        )
+    if outcome.accepted_now:
+        background_tasks.add_task(email_service.send_confirmation, booking.id)
+    return BookingCancelResult(outcome=outcome.status)
 
 
 @router.get("/bookings/{public_token}", response_model=PublicBookingStatus)

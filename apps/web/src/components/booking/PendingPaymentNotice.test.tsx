@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PendingPaymentNotice from './PendingPaymentNotice';
 import { publicApi, type BookingStatus } from '../../lib/api';
@@ -62,6 +62,68 @@ describe('PendingPaymentNotice', () => {
 
     await waitFor(() => expect(readPendingBooking()).toBeNull());
     expect(screen.queryByRole('link', { name: /resume payment/i })).not.toBeInTheDocument();
+  });
+
+  describe('giving the slot up', () => {
+    const cancelButton = () =>
+      screen.findByRole('button', { name: /cancel and choose another slot/i });
+
+    it('releases the slot when the customer confirms', async () => {
+      rememberPendingBooking('tok');
+      vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(status());
+      const cancel = vi
+        .spyOn(publicApi, 'cancelBooking')
+        .mockResolvedValue({ outcome: 'released' });
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      render(<PendingPaymentNotice />);
+
+      fireEvent.click(await cancelButton());
+
+      expect(await screen.findByText(/has been released/i)).toBeInTheDocument();
+      expect(cancel).toHaveBeenCalledWith('tok');
+      expect(readPendingBooking()).toBeNull();
+      expect(screen.queryByRole('link', { name: /resume payment/i })).not.toBeInTheDocument();
+    });
+
+    it('does nothing when the customer says no', async () => {
+      rememberPendingBooking('tok');
+      vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(status());
+      const cancel = vi.spyOn(publicApi, 'cancelBooking');
+      vi.spyOn(window, 'confirm').mockReturnValue(false);
+      render(<PendingPaymentNotice />);
+
+      fireEvent.click(await cancelButton());
+
+      expect(cancel).not.toHaveBeenCalled();
+      expect(screen.getByRole('link', { name: /resume payment/i })).toBeInTheDocument();
+    });
+
+    it('explains why a payment under way cannot be cancelled', async () => {
+      rememberPendingBooking('tok');
+      vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(status());
+      vi.spyOn(publicApi, 'cancelBooking').mockResolvedValue({ outcome: 'in_progress' });
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      render(<PendingPaymentNotice />);
+
+      fireEvent.click(await cancelButton());
+
+      expect(await screen.findByText(/being processed/i)).toBeInTheDocument();
+      expect(readPendingBooking()).toBe('tok');
+      expect(screen.getByRole('link', { name: /resume payment/i })).toBeInTheDocument();
+    });
+
+    it('says so when the release could not be done', async () => {
+      rememberPendingBooking('tok');
+      vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(status());
+      vi.spyOn(publicApi, 'cancelBooking').mockRejectedValue(new Error('offline'));
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      render(<PendingPaymentNotice />);
+
+      fireEvent.click(await cancelButton());
+
+      expect(await screen.findByText(/could not release the slot/i)).toBeInTheDocument();
+      expect(readPendingBooking()).toBe('tok');
+    });
   });
 
   it('says nothing if the booking cannot be checked', async () => {

@@ -11,10 +11,12 @@ import {
   rememberPendingBooking,
 } from '../../lib/pending-booking';
 import {
+  cancelRefusal,
   formatCountdown,
   holdMsLeft,
   paymentBanner,
   shouldPoll,
+  wasReleased,
 } from '../../lib/payment-view';
 
 const POLL_MS = 6000;
@@ -32,6 +34,8 @@ export default function BookingStatus() {
   const [now, setNow] = useState(() => Date.now());
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelMessage, setCancelMessage] = useState<string | null>(null);
 
   const load = useCallback(
     async (t: string, refresh: boolean): Promise<Status | null> => {
@@ -129,6 +133,36 @@ export default function BookingStatus() {
     }
   }
 
+  async function giveUp(): Promise<void> {
+    if (token === null) {
+      return;
+    }
+    const sure = window.confirm(
+      'Release this slot? You will need to book again if you change your mind.',
+    );
+    if (!sure) {
+      return;
+    }
+    setCancelling(true);
+    setCancelMessage(null);
+    try {
+      const result = await publicApi.cancelBooking(token);
+      if (wasReleased(result.outcome)) {
+        forgetPendingBooking();
+      } else {
+        setCancelMessage(cancelRefusal(result.outcome));
+      }
+      // Show what the server now says (released, or confirmed if it was paid).
+      await load(token, false);
+    } catch {
+      setCancelMessage(
+        'We could not release the slot just now. Please try again in a minute.',
+      );
+    } finally {
+      setCancelling(false);
+    }
+  }
+
   if (loading) {
     return <p className="text-gray-500">Loading your booking…</p>;
   }
@@ -144,6 +178,7 @@ export default function BookingStatus() {
     accepted: 'bg-green-100 text-green-800',
     rejected: 'bg-red-100 text-red-800',
     expired: 'bg-gray-200 text-gray-600',
+    cancelled: 'bg-gray-200 text-gray-600',
   };
   const banner = paymentBanner(status, now);
   const msLeft = holdMsLeft(status, now);
@@ -170,6 +205,9 @@ export default function BookingStatus() {
         paying={paying}
         payError={payError}
         onPay={() => void startPayment()}
+        cancelling={cancelling}
+        cancelMessage={cancelMessage}
+        onCancel={() => void giveUp()}
       />
 
       <dl className="mt-4 space-y-2 text-sm">
@@ -207,6 +245,9 @@ interface NoticeProps {
   paying: boolean;
   payError: string | null;
   onPay: () => void;
+  cancelling: boolean;
+  cancelMessage: string | null;
+  onCancel: () => void;
 }
 
 function PaymentNotice({
@@ -218,6 +259,9 @@ function PaymentNotice({
   paying,
   payError,
   onPay,
+  cancelling,
+  cancelMessage,
+  onCancel,
 }: NoticeProps) {
   if (banner === 'none') {
     return null;
@@ -249,6 +293,10 @@ function PaymentNotice({
     title = `Pay the ${amount} advance to confirm`;
     body = `Your slot is held for ${countdown}.`;
     button = `Pay ${amount}`;
+  } else if (banner === 'released') {
+    tone = 'border-gray-200 bg-gray-50 text-gray-800';
+    title = 'This booking has been cancelled';
+    body = 'The slot is free again. You can make a new booking any time.';
   } else {
     tone = 'border-gray-200 bg-gray-50 text-gray-800';
     title = 'The time to pay has ended';
@@ -275,7 +323,26 @@ function PaymentNotice({
           {paying ? 'Opening payment…' : button}
         </button>
       ) : null}
+      {button !== '' && canPay ? (
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={cancelling || paying}
+          className="ml-3 mt-3 rounded-full border border-gray-400 px-5 py-2 font-medium text-gray-800 transition hover:bg-white disabled:opacity-60"
+        >
+          {cancelling ? 'Releasing…' : 'Cancel and choose another slot'}
+        </button>
+      ) : null}
+      {banner === 'released' ? (
+        <a
+          href="/book"
+          className="mt-3 inline-block rounded-full bg-festive-hero px-6 py-2 font-semibold text-white shadow transition hover:scale-105"
+        >
+          Make a new booking
+        </a>
+      ) : null}
       {payError ? <p className="mt-2 text-red-700">{payError}</p> : null}
+      {cancelMessage ? <p className="mt-2 text-red-700">{cancelMessage}</p> : null}
     </div>
   );
 }
