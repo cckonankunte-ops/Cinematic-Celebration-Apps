@@ -29,13 +29,13 @@ from app.core.errors import (
     SlotUnavailableError,
     ValidationFailedError,
 )
+from app.core.payment_config import MANUAL_ACCOUNT
 from app.core.phone import normalize_indian_mobile
 from app.core.security import (
     EXTRA_TIME_ACCESS,
     CurrentUser,
     assert_location_access,
 )
-from app.core.payment_config import MANUAL_ACCOUNT
 from app.integrations.payments import OrderRequest, get_payment_provider
 from app.models.advance_rule import AdvanceRule
 from app.models.booking import Booking
