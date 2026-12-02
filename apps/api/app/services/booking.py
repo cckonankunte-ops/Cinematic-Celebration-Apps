@@ -35,7 +35,8 @@ from app.core.security import (
     CurrentUser,
     assert_location_access,
 )
-from app.integrations.payments import get_payment_provider
+from app.core.payment_config import MANUAL_ACCOUNT
+from app.integrations.payments import OrderRequest, get_payment_provider
 from app.models.advance_rule import AdvanceRule
 from app.models.booking import Booking
 from app.models.booking_item import BookingItem
@@ -774,11 +775,18 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
     else:  # pragma: no cover - exhausting 5 unique references is astronomically unlikely
         raise ItemInvalidError("Could not allocate a unique booking reference.")
 
-    instructions = get_payment_provider().create_order(final_reference, advance_paise)
+    # Manual UPI instructions for now; online payment is wired in separately.
+    manual_order = get_payment_provider(MANUAL_ACCOUNT).create_order(
+        OrderRequest(
+            provider_order_id=f"{final_reference}-1",
+            booking_reference=final_reference,
+            amount_paise=advance_paise,
+        )
+    )
     return CustomerBookingResult(
         booking_token=public_token,
         advance_paise=advance_paise,
-        payment_instructions=instructions,
+        payment_instructions=manual_order.instructions or "",
     )
 
 
