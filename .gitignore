@@ -31,3 +31,6 @@ Thumbs.db
 
 # Local-dev image uploads (R2 fallback; never committed)
 _dev_uploads/
+
+# Cashfree sandbox probe output (sandbox test data; never committed)
+.cashfree_probe/
