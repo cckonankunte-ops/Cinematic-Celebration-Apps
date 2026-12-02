@@ -81,31 +81,31 @@ the tasks noted.
   - [x] 9.2 Tests: T17 to T22; existing `test_expire.py` still passes
 
 - [x] 10. Admin changes
-  - [ ] 10.1 Expose `payment_mode`, `needs_refund` and each payment's
+  - [x] 10.1 Expose `payment_mode`, `needs_refund` and each payment's
         `provider_account` in admin schemas
-  - [ ] 10.2 Booking list/edit label, "payment received on inactive booking"
+  - [x] 10.2 Booking list/edit label, "payment received on inactive booking"
         banner, Cashfree rows in payment history
-  - [ ] 10.3 Regenerate `openapi.json` and `schema.ts`
-  - [ ] 10.4 vitest for the banner and labels
+  - [x] 10.3 Regenerate `openapi.json` and `schema.ts`
+  - [x] 10.4 vitest for the banner and labels
 
-- [ ] 11. Customer site
-  - [ ] 11.1 `lib/api.ts` types and `payBooking`
-  - [ ] 11.2 `lib/cashfree.ts` (lazy SDK load, redirect checkout)
-  - [ ] 11.3 `BookingWizard.tsx` post-submit flow for gateway and manual
-  - [ ] 11.4 `BookingStatus.tsx` states, polling, countdown, retry button
-  - [ ] 11.5 Privacy policy line
-  - [ ] 11.6 vitest: T31, T32; check the booking page bundle is still under
+- [x] 11. Customer site
+  - [x] 11.1 `lib/api.ts` types and `payBooking`
+  - [x] 11.2 `lib/cashfree.ts` (lazy SDK load, redirect checkout)
+  - [x] 11.3 `BookingWizard.tsx` post-submit flow for gateway and manual
+  - [x] 11.4 `BookingStatus.tsx` states, polling, countdown, retry button
+  - [x] 11.5 Privacy policy line
+  - [x] 11.6 vitest: T31, T32; check the booking page bundle is still under
         150 KB gzipped
 
-- [ ] 12. Docs and runbook
-  - [ ] 12.1 `docs/OPS_RUNBOOK.md`: dashboard setup (keys, webhook URL, domain
+- [x] 12. Docs and runbook
+  - [x] 12.1 `docs/OPS_RUNBOOK.md`: dashboard setup (keys, webhook URL, domain
         whitelist, Transaction Time Limit), going live, rollback to manual, how
         to refund by hand and void the ledger entry, what to do when a payment
         arrives on an inactive booking
-  - [ ] 12.2 Update `docs/` architecture notes
+  - [x] 12.2 Update `docs/` architecture notes
 
-- [ ] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
-  - [ ] 13.1 Run the API and the customer site in the Codespace; forward the API
+- [x] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
+  - [x] 13.1 Run the API and the customer site in the Codespace; forward the API
         port with public visibility and set it as the public API URL setting.
         Each order carries its own `notify_url`, so **no webhook endpoint is
         registered in the dashboard** (avoids duplicate deliveries)
