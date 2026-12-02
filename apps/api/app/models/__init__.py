@@ -18,6 +18,7 @@ from app.models.location import Location
 from app.models.location_disallowed_time import LocationDisallowedTime
 from app.models.occasion import Occasion
 from app.models.payment import Payment
+from app.models.payment_order import PaymentOrder, PaymentWebhookEvent
 from app.models.plan import Plan, PlanGalleryImage
 from app.models.plan_pricing import PlanPricing
 from app.models.slot import Slot
@@ -42,6 +43,8 @@ __all__ = [
     "LocationDisallowedTime",
     "Occasion",
     "Payment",
+    "PaymentOrder",
+    "PaymentWebhookEvent",
     "Plan",
     "PlanGalleryImage",
     "PlanPricing",

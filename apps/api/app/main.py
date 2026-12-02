@@ -15,6 +15,7 @@ from slowapi.middleware import SlowAPIMiddleware
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
+from app.core.payment_config import get_payment_config
 from app.core.ratelimit import limiter
 from app.routers import auth, dev_uploads
 from app.routers.admin import analytics as admin_analytics
@@ -70,6 +71,16 @@ def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
     configure_logging()
     _rebuild_schemas()
+    # Validate the payment accounts now so a bad setting stops the API at
+    # startup instead of failing a customer's payment later. Only the account
+    # names are logged, never a secret.
+    payment_config = get_payment_config()
+    log.info(
+        "payment_accounts_loaded",
+        accounts=sorted(payment_config.accounts),
+        default=payment_config.default_account,
+        branches=dict(payment_config.branch_accounts),
+    )
 
     app = FastAPI(
         title="Cinematic Celebration API",
