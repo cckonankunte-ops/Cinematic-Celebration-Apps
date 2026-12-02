@@ -33,8 +33,9 @@ behind the existing `PaymentProvider` interface, money is integer paise.
   order expiry is honoured until the **Transaction Time Limit** ends, so an
   `EXPIRED` order can still become `PAID`. This drives the grace period and the
   reconcile-before-expire rule.
-- **Dashboard settings**: order expiry minimum 5 minutes; Transaction Time Limit
-  minimum 10 minutes (we ask for 10).
+- **Dashboard settings**: Transaction Time Limit minimum 10 minutes (we ask for
+  10). The documented order-expiry minimum of 5 minutes is **wrong in practice**:
+  see section 1.2.
 
 ### 1.1 Verified in the sandbox (task 1, Dec 2026)
 
@@ -112,6 +113,36 @@ above; the code is built on them.
 - Sandbox test data: UPI IDs `testsuccess@gocash`, `testfailure@gocash` and
   `testuserdropped@gocash`; cards such as `4706131211212123` (expiry 03/2028,
   CVV 123, OTP 111000).
+
+### 1.2 Found during the sandbox walkthrough (task 13)
+
+- **Order expiry has a real minimum of about 15 minutes.** An order whose
+  `order_expiry_time` was 12 minutes away was refused with
+  `order_expiry_time_invalid` (HTTP 400); 16 and 20 minutes were accepted. The
+  earlier assumption of 5 minutes made every order fail with the default 15-minute
+  hold, and bookings quietly fell back to manual UPI.
+- **Design response.** The slot hold and the customer's countdown stay at
+  `GATEWAY_HOLD_MINUTES`. The expiry sent to Cashfree is
+  `max(hold end, now + 16 minutes)` (`GATEWAY_MIN_ORDER_EXPIRY_MINUTES`), so an
+  order can stay open a little past the hold. This is safe because
+  `reconcile_before_expiry` asks Cashfree first and never releases a booking while
+  its order is open or a payment is pending.
+- **Real slot hold is hold + grace.** The cron job releases an unpaid booking only
+  after `hold_expires_at + GATEWAY_GRACE_MINUTES` (25 minutes by default), though
+  the customer can no longer pay after the hold ends. Customers can shorten this
+  themselves (see below); the operator can lower the grace.
+- **A held booking has to be findable and releasable.** Going Back from checkout
+  leaves a pending booking. The booking page now remembers it in the browser
+  (token only) and offers **Resume payment** and **Cancel and choose another
+  slot**; starting a new booking sends `replaces_token`, which gives up the old
+  hold. `release_booking` only releases an unpaid booking with no money recorded,
+  no payment under way, and a gateway that could be asked.
+- **"Confirming your payment" must come from the gateway, not the browser.** The
+  status read with `refresh=true` reports `payment_in_progress` only when Cashfree
+  shows a pending attempt. Having opened checkout and gone Back is just
+  "awaiting".
+- **Not verified**: Cashfree's terminate-order call, which would let us close an
+  abandoned order immediately instead of waiting for it to expire.
 
 ## 2. Architecture
 

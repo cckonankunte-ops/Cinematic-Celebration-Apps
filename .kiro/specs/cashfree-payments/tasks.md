@@ -105,13 +105,21 @@ the tasks noted.
   - [x] 12.2 Update `docs/` architecture notes
 
 - [ ] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
-  - [ ] 13.1 Run the API and the customer site in the Codespace; forward the API
+  - [x] 13.1 Run the API and the customer site in the Codespace; forward the API
         port with public visibility and set it as the public API URL setting.
         Each order carries its own `notify_url`, so **no webhook endpoint is
         registered in the dashboard** (avoids duplicate deliveries)
   - [ ] 13.2 Walk through: success, failure then retry, abandon and expiry,
         duplicate webhook (dashboard resend), gateway down fallback
-  - [ ] 13.3 Fix whatever the sandbox shows; update the design notes
+        - Seen live in the sandbox: success, failure then retry, Back then
+          Resume payment, and the fallback to manual UPI when Cashfree refused
+          an order (the 5-minute expiry bug).
+        - Covered by automated tests only (fake gateway): duplicate webhook,
+          late payment on an expired booking, closing the tab.
+        - Still to run live: abandon one booking for about 27 minutes, then
+          `python -m app.jobs.expire_pending` and check it became `expired`;
+          Cancel and choose another slot; re-book the same slot after Back.
+  - [x] 13.3 Fix whatever the sandbox shows; update the design notes
 
 - [ ] 14. Go live
   - [ ] 14.1 Owner: production keys into the server `.env`; whitelist
