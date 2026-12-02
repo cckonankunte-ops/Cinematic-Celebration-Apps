@@ -7,6 +7,10 @@ import {
 import { openCheckout, toCheckoutMode } from '../../lib/cashfree';
 import { formatDate, formatRupees } from '../../lib/formatters';
 import {
+  forgetPendingBooking,
+  rememberPendingBooking,
+} from '../../lib/pending-booking';
+import {
   formatCountdown,
   holdMsLeft,
   paymentBanner,
@@ -102,6 +106,7 @@ export default function BookingStatus() {
   useEffect(() => {
     if (token !== null && status !== null && status.status !== 'pending') {
       window.sessionStorage.removeItem(payingKey(token));
+      forgetPendingBooking();
     }
   }, [token, status]);
 
@@ -114,6 +119,7 @@ export default function BookingStatus() {
     try {
       const checkout = await publicApi.payBooking(token);
       window.sessionStorage.setItem(payingKey(token), '1');
+      rememberPendingBooking(token);
       await openCheckout(
         checkout.payment_session_id,
         toCheckoutMode(checkout.gateway_mode),

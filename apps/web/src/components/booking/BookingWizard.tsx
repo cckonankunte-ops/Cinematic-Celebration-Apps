@@ -18,6 +18,7 @@ import DecorByCategory from './DecorByCategory';
 import GuestCounter from './GuestCounter';
 import OccasionPicker from './OccasionPicker';
 import OnlinePayment from './OnlinePayment';
+import PendingPaymentNotice from './PendingPaymentNotice';
 import OpenSlotPicker from './OpenSlotPicker';
 import SlotPicker from './SlotPicker';
 import { emptyDraft, type BookingDraft, type Catalog } from './types';
@@ -474,6 +475,7 @@ export default function BookingWizard() {
 
   return (
     <div className="space-y-6">
+      <PendingPaymentNotice />
       {/* Step header + progress */}
       <div className="rounded-2xl bg-festive-hero px-5 py-4 text-white shadow-sm">
         <p className="text-sm text-white/90">

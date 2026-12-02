@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BookingResult } from '../../lib/api';
 import { openCheckout, toCheckoutMode } from '../../lib/cashfree';
 import { formatRupees } from '../../lib/formatters';
+import { rememberPendingBooking } from '../../lib/pending-booking';
 
 interface Props {
   result: BookingResult;
@@ -27,6 +28,7 @@ export default function OnlinePayment({ result }: Props) {
     setFailed(false);
     try {
       window.sessionStorage.setItem(`cc_paying_${result.booking_token}`, '1');
+      rememberPendingBooking(result.booking_token);
       await openCheckout(
         result.payment_session_id,
         toCheckoutMode(result.gateway_mode),
