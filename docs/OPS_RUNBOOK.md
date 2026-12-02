@@ -292,6 +292,13 @@ on manual UPI exactly as before. Design: `.kiro/specs/cashfree-payments/design.m
   asks Cashfree one last time, then expires it. It never expires a booking while a
   payment is in flight, when money is recorded on it, or when Cashfree cannot be
   reached.
+- A customer can give a held slot up (**Cancel and choose another slot**), and
+  starting a new booking in the same browser gives up the earlier hold. Both are
+  done only when no money is recorded and Cashfree shows no payment under way; if
+  Cashfree cannot be asked, nothing is released. A booking nobody comes back to is
+  released by the cron job about `GATEWAY_HOLD_MINUTES` + `GATEWAY_GRACE_MINUTES`
+  after it was made (25 minutes by default, although the customer's countdown is
+  the 15-minute hold). Lower the grace to release abandoned slots sooner.
 - If Cashfree is down when the customer submits, the booking falls back to the
   manual UPI flow (stays `pending`, staff accept it after seeing the money).
 - Refunds are manual, in the Cashfree dashboard. There is no refund button.
