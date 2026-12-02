@@ -104,8 +104,8 @@ the tasks noted.
         arrives on an inactive booking
   - [x] 12.2 Update `docs/` architecture notes
 
-- [x] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
-  - [x] 13.1 Run the API and the customer site in the Codespace; forward the API
+- [ ] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
+  - [ ] 13.1 Run the API and the customer site in the Codespace; forward the API
         port with public visibility and set it as the public API URL setting.
         Each order carries its own `notify_url`, so **no webhook endpoint is
         registered in the dashboard** (avoids duplicate deliveries)
