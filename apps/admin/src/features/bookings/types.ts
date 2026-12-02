@@ -111,6 +111,8 @@ export interface PaymentRead {
   id: number;
   booking_id: number;
   method: string;
+  /** Where it was received; null for older payments. */
+  channel?: string | null;
   amount_paise: number;
   received_at: string;
   recorded_by_user_id: number | null;

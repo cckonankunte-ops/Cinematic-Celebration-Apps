@@ -999,11 +999,13 @@ def create_admin_booking(
             # later IntegrityError rolls this back atomically with the booking.
             # Overpayment is allowed, so there is no total check.
             if data.advance_amount_paise is not None:
+                # The schema guarantees a channel and a method that matches it.
                 method = data.advance_method or "cash"
                 db.add(
                     Payment(
                         booking_id=booking.id,
                         method=method,
+                        channel=data.advance_channel,
                         amount_paise=data.advance_amount_paise,
                         recorded_by_user_id=actor.id,
                         provider=None,
@@ -1018,6 +1020,7 @@ def create_admin_booking(
                     actor_user_id=actor.id,
                     new_value={
                         "method": method,
+                        "channel": data.advance_channel,
                         "amount_paise": data.advance_amount_paise,
                     },
                 )

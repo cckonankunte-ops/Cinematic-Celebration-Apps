@@ -13,6 +13,7 @@ import {
 } from '@tanstack/react-query';
 
 import { api } from '@/api/client';
+import type { ManualPaymentChannel } from '@/lib/payment-channels';
 import type { BookingCreateValues } from './booking-schema';
 import type {
   BookingListItem,
@@ -24,6 +25,7 @@ import type {
 /** Body for recording a payment (amount already converted to paise). */
 export interface RecordPaymentBody {
   method: 'cash' | 'upi' | 'card' | 'other';
+  channel: ManualPaymentChannel;
   amount_paise: number;
   received_at?: string;
   note?: string;
@@ -145,6 +147,7 @@ type ApiBookingBody = Omit<
   BookingCreateValues,
   | 'advance_rupees'
   | 'advance_method'
+  | 'advance_channel'
   | 'discount_rupees'
   | 'food_rupees'
   | 'other_rupees'
@@ -161,6 +164,7 @@ type ApiBookingBody = Omit<
 export type CreateBookingBody = ApiBookingBody & {
   advance_amount_paise?: number;
   advance_method?: 'cash' | 'upi' | 'card' | 'other';
+  advance_channel?: ManualPaymentChannel;
   /** Created from a lead (lead-crm R9.3): the server links the lead to the booking. */
   lead_id?: number;
 };

@@ -9,7 +9,7 @@
  * preview call.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 
@@ -17,6 +17,13 @@ import { ApiError } from '@/api/client';
 import { todayIsoInIST } from '@/lib/dates';
 import { formatRupees, rupeesToPaise } from '@/lib/money';
 import { useDebounce } from '@/hooks/useDebounce';
+import {
+  DEFAULT_CHANNEL,
+  MANUAL_CHANNELS,
+  methodForChannel,
+  methodOptionsForChannel,
+  type PaymentMethodValue,
+} from '@/lib/payment-channels';
 import { useAuth } from '@/features/auth/useAuth';
 import {
   bookingCreateSchema,
@@ -58,6 +65,14 @@ interface BookingFormProps {
 
 const inputClass =
   'w-full rounded border border-gray-300 px-3 py-2 text-sm focus:border-gray-500 focus:outline-none';
+
+/** Labels for the Method choices shown when the channel is a POS machine or Other. */
+const ADVANCE_METHOD_LABELS: Record<PaymentMethodValue, string> = {
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  other: 'Other',
+};
 
 /** Cake weight options: value is a count of half-kilos (1 = 0.5 kg … 6 = 3 kg). */
 const CAKE_WEIGHT_OPTIONS = [1, 2, 3, 4, 5, 6] as const;
@@ -116,6 +131,7 @@ export function BookingForm({
       extra_minutes: 0,
       extra_time_rupees: 0,
       advance_method: 'upi',
+      advance_channel: DEFAULT_CHANNEL,
       // Edit pre-fill wins over the create defaults above.
       ...initial,
     },
@@ -140,6 +156,8 @@ export function BookingForm({
   const { user } = useAuth();
   const canAddExtraTime =
     isOpenMode && (user?.role === 'admin' || user?.role === 'receptionist');
+  // The advance's method is automatic except for a POS machine or "Other".
+  const advanceMethodOptions = methodOptionsForChannel(watch('advance_channel'));
 
   // Slot mode: availability is scoped to plan + location + date so held slots
   // are flagged and rendered greyed-out / non-selectable.
@@ -995,7 +1013,7 @@ export function BookingForm({
       </div>
 
       {!isEdit && (
-        <fieldset className="grid gap-4 md:grid-cols-2">
+        <fieldset className="grid gap-4 md:grid-cols-3">
           <legend className="text-sm font-medium text-gray-700">
             Advance paid now (optional)
           </legend>
@@ -1013,18 +1031,45 @@ export function BookingForm({
           </label>
 
           <label className="space-y-1 text-sm">
-            <span className="font-medium text-gray-700">Method</span>
+            <span className="font-medium text-gray-700">Received via</span>
             <select
-              aria-label="Advance method"
+              aria-label="Advance channel"
               className={inputClass}
-              {...register('advance_method')}
+              {...register('advance_channel', {
+                // Preset the usual method for the channel; it can still be changed.
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                  const method = methodForChannel(event.target.value);
+                  if (method) {
+                    setValue('advance_method', method);
+                  }
+                },
+              })}
             >
-              <option value="cash">Cash</option>
-              <option value="upi">UPI</option>
-              <option value="card">Card</option>
-              <option value="other">Other</option>
+              {MANUAL_CHANNELS.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
             </select>
           </label>
+          {/* The method follows the channel, so it is only asked where it varies:
+              a POS machine (card or UPI) or "Other". */}
+          {advanceMethodOptions && (
+            <label className="space-y-1 text-sm">
+              <span className="font-medium text-gray-700">Method</span>
+              <select
+                aria-label="Advance method"
+                className={inputClass}
+                {...register('advance_method')}
+              >
+                {advanceMethodOptions.map((m) => (
+                  <option key={m} value={m}>
+                    {ADVANCE_METHOD_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </fieldset>
       )}
 

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { ApiError } from '@/api/client';
 import { formatDateTime } from '@/lib/dates';
 import { formatRupees } from '@/lib/money';
+import { channelLabel } from '@/lib/payment-channels';
 import { useAuth } from '@/features/auth/useAuth';
 import { PaymentDialog } from './PaymentDialog';
 import { useVoidPayment } from './booking-queries';
@@ -117,6 +118,11 @@ function PaymentRow({ bookingId, payment, canVoid }: PaymentRowProps): JSX.Eleme
         <div className={payment.is_voided ? 'text-gray-400 line-through' : 'text-gray-800'}>
           <p className="font-medium">
             {formatMethod(payment.method)}
+            {payment.channel && (
+              <span className="ml-2 text-xs font-normal text-gray-500">
+                {channelLabel(payment.channel)}
+              </span>
+            )}
             {isReversal && (
               <span className="ml-2 font-normal text-gray-500">
                 Reversal of #{payment.reverses_payment_id}
