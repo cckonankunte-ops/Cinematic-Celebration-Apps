@@ -1235,6 +1235,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/bookings/{public_token}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Booking
+         * @description Give up a held online booking so its slot is free again.
+         *
+         *     Only done when it is safe: unpaid, no payment under way, and the payment gateway
+         *     could be asked. Otherwise nothing changes and the outcome says why.
+         */
+        post: operations["cancel_booking_api_v1_public_bookings__public_token__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/bookings/{public_token}/pay": {
         parameters: {
             query?: never;
@@ -1787,6 +1810,8 @@ export interface components {
             phone: string;
             /** Plan Id */
             plan_id: number;
+            /** Replaces Token */
+            replaces_token?: string | null;
             /** Slot Id */
             slot_id?: number | null;
             /** Special Decor */
@@ -2017,6 +2042,17 @@ export interface components {
             location_id: number;
         };
         /**
+         * BookingCancelResult
+         * @description What happened when a customer gave up a held online booking.
+         *
+         *     outcome: released | already_released | paid | in_progress | money_recorded |
+         *     not_online. Only the first two free the slot.
+         */
+        BookingCancelResult: {
+            /** Outcome */
+            outcome: string;
+        };
+        /**
          * BookingCreate
          * @description Public customer booking request (IDs + details only, no money).
          *
@@ -2070,6 +2106,8 @@ export interface components {
             phone: string;
             /** Plan Id */
             plan_id: number;
+            /** Replaces Token */
+            replaces_token?: string | null;
             /** Slot Id */
             slot_id?: number | null;
             /** Special Decor */
@@ -3396,6 +3434,11 @@ export interface components {
             map_url?: string | null;
             /** Name */
             name: string;
+            /**
+             * Online Payment
+             * @default false
+             */
+            online_payment: boolean;
             /** Opens At */
             opens_at?: string | null;
             /** Phone */
@@ -3899,6 +3942,11 @@ export interface components {
             /** Booking Name */
             booking_name: string;
             /**
+             * Booking Reference
+             * @default
+             */
+            booking_reference: string;
+            /**
              * Can Retry
              * @default false
              */
@@ -3912,6 +3960,11 @@ export interface components {
              * @default 0
              */
             kids: number;
+            /**
+             * Payment In Progress
+             * @default false
+             */
+            payment_in_progress: boolean;
             /**
              * Payment Mode
              * @default manual
@@ -7383,6 +7436,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicBookingStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_booking_api_v1_public_bookings__public_token__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingCancelResult"];
                 };
             };
             /** @description Validation Error */
