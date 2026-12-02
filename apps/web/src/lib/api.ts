@@ -375,6 +375,23 @@ export interface BookingResult {
   booking_token: string;
   advance_paise: number;
   payment_instructions: string;
+  /** 'gateway' = pay online now; 'manual' = pay by UPI and staff confirm. */
+  payment_mode: 'manual' | 'gateway';
+  payment_session_id: string | null;
+  /** sandbox | production (what the checkout SDK needs). */
+  gateway_mode: string | null;
+  online_amount_paise: number | null;
+  hold_expires_at: string | null;
+  /** True when online payment was expected but could not start. */
+  gateway_unavailable: boolean;
+}
+
+/** POST /public/bookings/{token}/pay */
+export interface PaymentCheckout {
+  payment_session_id: string;
+  gateway_mode: string;
+  amount_paise: number;
+  expires_at: string;
 }
 
 export interface BookingStatus {
@@ -391,6 +408,12 @@ export interface BookingStatus {
   amount_paid_paise: number;
   amount_due_paise: number;
   is_paid: boolean;
+  payment_mode: 'manual' | 'gateway';
+  /** none (manual) | awaiting | failed | paid */
+  payment_state: 'none' | 'awaiting' | 'failed' | 'paid';
+  advance_paise: number;
+  hold_expires_at: string | null;
+  can_retry: boolean;
 }
 
 export interface ContactCreate {
@@ -469,8 +492,17 @@ export const publicApi = {
   previewBooking(body: PublicPreviewRequest): Promise<PriceBreakdownRead> {
     return api.post<PriceBreakdownRead>(`${PUBLIC}/bookings/preview`, body);
   },
-  getBookingStatus(token: string): Promise<BookingStatus> {
-    return api.get<BookingStatus>(`${PUBLIC}/bookings/${encodeURIComponent(token)}`);
+  /** `refresh` asks the payment gateway first (used after checkout). */
+  getBookingStatus(token: string, refresh = false): Promise<BookingStatus> {
+    const query = refresh ? '?refresh=true' : '';
+    return api.get<BookingStatus>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}${query}`,
+    );
+  },
+  payBooking(token: string): Promise<PaymentCheckout> {
+    return api.post<PaymentCheckout>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}/pay`,
+    );
   },
   submitContact(body: ContactCreate): Promise<ContactResult> {
     return api.post<ContactResult>(`${PUBLIC}/contact`, body);

@@ -17,6 +17,7 @@ import CakePicker from './CakePicker';
 import DecorByCategory from './DecorByCategory';
 import GuestCounter from './GuestCounter';
 import OccasionPicker from './OccasionPicker';
+import OnlinePayment from './OnlinePayment';
 import OpenSlotPicker from './OpenSlotPicker';
 import SlotPicker from './SlotPicker';
 import { emptyDraft, type BookingDraft, type Catalog } from './types';
@@ -410,6 +411,10 @@ export default function BookingWizard() {
     return <p className="text-gray-500">Loading…</p>;
   }
 
+  if (result && result.payment_mode === 'gateway') {
+    return <OnlinePayment result={result} />;
+  }
+
   if (result) {
     return (
       <div className="animate-pop rounded-3xl border border-festive-mint/40 bg-white p-8 text-center shadow-lg">
@@ -417,6 +422,12 @@ export default function BookingWizard() {
         <h2 className="mt-3 text-2xl font-extrabold text-gradient">
           Booking request received!
         </h2>
+        {result.gateway_unavailable ? (
+          <p className="mt-3 text-sm text-amber-800" role="status">
+            Online payment is not available right now, so please pay the advance
+            by UPI as shown below. Our team will confirm your booking.
+          </p>
+        ) : null}
         <p className="mt-3 text-gray-700">
           Advance to pay:{' '}
           <strong className="text-brand">{formatRupees(result.advance_paise)}</strong>
