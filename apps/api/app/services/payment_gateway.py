@@ -502,8 +502,10 @@ def start_checkout(db: Session, booking_id: int, *, now: datetime | None = None)
 @dataclass
 class ReconcileResult:
     paid: bool = False
-    in_flight: bool = False
+    in_flight: bool = False  # an order is open or a payment is pending: do not expire
     accepted_now: bool = False
+    # A payment attempt is actually under way at the gateway (not just an open order).
+    attempt_pending: bool = False
 
 
 def reconcile_booking(db: Session, booking_id: int) -> ReconcileResult:
@@ -530,6 +532,7 @@ def reconcile_booking(db: Session, booking_id: int) -> ReconcileResult:
                 result.accepted_now = result.accepted_now or outcome.accepted_now
             elif payment.status == "pending":
                 result.in_flight = True
+                result.attempt_pending = True
         if status.state == "active":
             result.in_flight = True
         elif status.state in ("expired", "terminated") and order.status == "active":

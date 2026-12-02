@@ -418,6 +418,8 @@ export interface BookingStatus {
   advance_paise: number;
   hold_expires_at: string | null;
   can_retry: boolean;
+  /** A payment attempt is under way at the gateway (known after a refresh). */
+  payment_in_progress: boolean;
 }
 
 export interface ContactCreate {

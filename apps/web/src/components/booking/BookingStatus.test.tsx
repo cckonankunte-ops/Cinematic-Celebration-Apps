@@ -26,6 +26,7 @@ const sampleStatus: Status = {
   advance_paise: 50000,
   hold_expires_at: null,
   can_retry: false,
+  payment_in_progress: false,
 };
 
 describe('BookingStatus', () => {
@@ -62,7 +63,7 @@ describe('BookingStatus', () => {
 describe('BookingStatus online payment', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   const online = (over: Partial<Status>): Status => ({
@@ -94,13 +95,24 @@ describe('BookingStatus online payment', () => {
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
   });
 
-  it('shows confirming (and no pay button) after returning from checkout', async () => {
+  it('shows confirming (and no pay button) while a payment is under way', async () => {
     setToken('tok');
-    window.sessionStorage.setItem('cc_paying_tok', '1');
-    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      online({ payment_in_progress: true }),
+    );
     render(<BookingStatus />);
     expect(await screen.findByText(/confirming your payment/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it('still offers to pay after the customer went Back without paying', async () => {
+    setToken('tok');
+    // The browser remembers a checkout was opened, but the gateway has no attempt.
+    window.localStorage.setItem('cc_pending_booking', 'tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    render(<BookingStatus />);
+    expect(await screen.findByRole('button', { name: /pay ₹500/i })).toBeInTheDocument();
+    expect(screen.queryByText(/confirming your payment/i)).not.toBeInTheDocument();
   });
 
   it('shows payment received for a paid booking', async () => {

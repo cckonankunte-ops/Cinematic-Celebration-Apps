@@ -27,7 +27,6 @@ export default function OnlinePayment({ result }: Props) {
     setOpening(true);
     setFailed(false);
     try {
-      window.sessionStorage.setItem(`cc_paying_${result.booking_token}`, '1');
       rememberPendingBooking(result.booking_token);
       await openCheckout(
         result.payment_session_id,

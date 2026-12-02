@@ -307,3 +307,32 @@ def test_an_unconfirmed_success_is_503_so_the_gateway_retries(
 def test_an_oversized_webhook_is_rejected(client: TestClient, online: FakeProvider) -> None:
     resp = client.post(f"/api/v1/webhooks/cashfree/{ACCOUNT}", content=b"x" * 70_000)
     assert resp.status_code == 400
+
+
+# --- "confirming" only when a payment is really under way ---------------------------------
+def test_an_open_order_with_no_attempt_is_not_in_progress(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    """The customer opened the payment page and went Back: still just awaiting."""
+    token = _book(client, db)["booking_token"]
+    body = _status(client, token, refresh="true").json()
+    assert body["payment_state"] == "awaiting"
+    assert body["payment_in_progress"] is False
+    assert body["can_retry"] is True
+
+
+def test_a_pending_attempt_is_reported_as_in_progress(
+    client: TestClient, db: Session, online: FakeProvider
+) -> None:
+    token = _book(client, db)["booking_token"]
+    order = db.execute(select(PaymentOrder)).scalar_one()
+    online.orders[order.provider_order_id] = OrderStatus(
+        order.provider_order_id, "active", (gw_payment(status="pending"),)
+    )
+
+    body = _status(client, token, refresh="true").json()
+
+    assert body["payment_in_progress"] is True
+    assert body["status"] == "pending"
+    # Without a refresh the page makes no gateway call, so it cannot know.
+    assert _status(client, token).json()["payment_in_progress"] is False

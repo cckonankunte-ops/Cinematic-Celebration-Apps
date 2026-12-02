@@ -23,6 +23,7 @@ function status(over: Partial<BookingStatus> = {}): BookingStatus {
     advance_paise: 50000,
     hold_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
     can_retry: true,
+    payment_in_progress: false,
     ...over,
   };
 }

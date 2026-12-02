@@ -250,6 +250,8 @@ class PublicBookingStatus(BaseModel):
     advance_paise: int = 0
     hold_expires_at: datetime | None = None
     can_retry: bool = False
+    # A payment attempt is under way at the gateway (only known after a refresh).
+    payment_in_progress: bool = False
 
 
 class ContactCreate(BaseModel):

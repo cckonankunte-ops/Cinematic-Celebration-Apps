@@ -30,11 +30,7 @@ export function holdMsLeft(status: BookingStatus, now: number): number {
 }
 
 /** Which message and buttons the page should show for this booking. */
-export function paymentBanner(
-  status: BookingStatus,
-  now: number,
-  returnedFromCheckout: boolean,
-): PaymentBanner {
+export function paymentBanner(status: BookingStatus, now: number): PaymentBanner {
   if (status.payment_mode !== 'gateway') {
     return 'none';
   }
@@ -47,12 +43,17 @@ export function paymentBanner(
   const holding = holdMsLeft(status, now) > 0;
   if (!holding) {
     // A payment started before the hold ended may still land (grace period).
-    return returnedFromCheckout && shouldPoll(status, now) ? 'processing' : 'ended';
+    return status.payment_in_progress && shouldPoll(status, now) ? 'processing' : 'ended';
+  }
+  // "Confirming" only when the gateway really has a payment under way. Merely
+  // having opened the payment page (and gone Back) is still "awaiting".
+  if (status.payment_in_progress) {
+    return 'processing';
   }
   if (status.payment_state === 'failed') {
     return 'failed';
   }
-  return returnedFromCheckout ? 'processing' : 'awaiting';
+  return 'awaiting';
 }
 
 /** Matches the server's GATEWAY_GRACE_MINUTES default. */

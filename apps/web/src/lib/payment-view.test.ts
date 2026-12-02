@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import type { BookingStatus } from './api';
 import {
   formatCountdown,
@@ -29,6 +29,7 @@ function status(overrides: Partial<BookingStatus> = {}): BookingStatus {
     advance_paise: 50000,
     hold_expires_at: minutes(10),
     can_retry: true,
+    payment_in_progress: false,
     ...overrides,
   };
 }
@@ -55,39 +56,38 @@ describe('holdMsLeft', () => {
 
 describe('paymentBanner', () => {
   it('shows nothing for a manual booking', () => {
-    expect(paymentBanner(status({ payment_mode: 'manual' }), NOW, false)).toBe('none');
+    expect(paymentBanner(status({ payment_mode: 'manual' }), NOW)).toBe('none');
   });
   it('offers payment while the hold runs', () => {
-    expect(paymentBanner(status(), NOW, false)).toBe('awaiting');
+    expect(paymentBanner(status(), NOW)).toBe('awaiting');
   });
-  it('shows processing after returning from checkout', () => {
-    expect(paymentBanner(status(), NOW, true)).toBe('processing');
+  it('shows processing only when a payment is really under way', () => {
+    expect(paymentBanner(status({ payment_in_progress: true }), NOW)).toBe('processing');
   });
   it('offers a retry after a failed attempt', () => {
-    expect(paymentBanner(status({ payment_state: 'failed' }), NOW, true)).toBe('failed');
+    expect(paymentBanner(status({ payment_state: 'failed' }), NOW)).toBe('failed');
   });
   it('confirms a paid booking', () => {
-    expect(
-      paymentBanner(status({ status: 'accepted', payment_state: 'paid' }), NOW, true),
-    ).toBe('confirmed');
+    expect(paymentBanner(status({ status: 'accepted', payment_state: 'paid' }), NOW)).toBe(
+      'confirmed',
+    );
   });
-  it('ends once the hold is over and nobody is paying', () => {
+  it('ends once the hold is over and nothing is under way', () => {
     const over = status({ hold_expires_at: minutes(-1) });
-    expect(paymentBanner(over, NOW, false)).toBe('ended');
+    expect(paymentBanner(over, NOW)).toBe('ended');
   });
-  it('keeps checking in the grace period after returning from checkout', () => {
-    const over = status({ hold_expires_at: minutes(-1) });
-    expect(paymentBanner(over, NOW, true)).toBe('processing');
+  it('keeps checking in the grace period when a payment is under way', () => {
+    const over = status({ hold_expires_at: minutes(-1), payment_in_progress: true });
+    expect(paymentBanner(over, NOW)).toBe('processing');
   });
   it('ends after the grace period', () => {
-    const over = status({ hold_expires_at: minutes(-30) });
-    expect(paymentBanner(over, NOW, true)).toBe('ended');
+    const over = status({ hold_expires_at: minutes(-30), payment_in_progress: true });
+    expect(paymentBanner(over, NOW)).toBe('ended');
   });
   it('ends for an expired booking', () => {
-    expect(paymentBanner(status({ status: 'expired' }), NOW, false)).toBe('ended');
+    expect(paymentBanner(status({ status: 'expired' }), NOW)).toBe('ended');
   });
 });
-
 describe('shouldPoll', () => {
   it('polls a pending online booking, including the grace period', () => {
     expect(shouldPoll(status(), NOW)).toBe(true);
@@ -99,3 +99,4 @@ describe('shouldPoll', () => {
     expect(shouldPoll(status({ payment_mode: 'manual' }), NOW)).toBe(false);
   });
 });
+

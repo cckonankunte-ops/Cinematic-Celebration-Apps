@@ -88,12 +88,14 @@ def get_booking_status(
     calls are made.
     """
     booking = booking_service.get_booking_by_token(db, public_token)
+    refreshed = None
     if refresh and booking.payment_mode == "gateway" and booking.status == "pending":
-        result = gateway_service.refresh_booking(db, booking.id)
-        if result.accepted_now:
+        refreshed = gateway_service.refresh_booking(db, booking.id)
+        if refreshed.accepted_now:
             background_tasks.add_task(email_service.send_confirmation, booking.id)
         db.refresh(booking)
     view = gateway_service.public_payment_view(db, booking)
+    payment_in_progress = refreshed is not None and refreshed.attempt_pending
     amounts = derive_amounts_for_booking(db, booking)
     plan_title, slot_description = catalog_service.booking_plan_and_slot_labels(
         db,
@@ -121,4 +123,5 @@ def get_booking_status(
         advance_paise=booking.advance_paise,
         hold_expires_at=view.hold_expires_at,
         can_retry=view.can_retry,
+        payment_in_progress=payment_in_progress,
     )

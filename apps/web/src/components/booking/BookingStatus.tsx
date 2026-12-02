@@ -19,10 +19,6 @@ import {
 
 const POLL_MS = 6000;
 
-function payingKey(token: string): string {
-  return `cc_paying_${token}`;
-}
-
 /**
  * Reads `?token=` from the URL and looks up a booking via
  * GET /public/bookings/{token}. Shows the status, derived amounts and, for
@@ -36,7 +32,6 @@ export default function BookingStatus() {
   const [now, setNow] = useState(() => Date.now());
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
-  const [returned, setReturned] = useState(false);
 
   const load = useCallback(
     async (t: string, refresh: boolean): Promise<Status | null> => {
@@ -68,7 +63,6 @@ export default function BookingStatus() {
       return;
     }
     setToken(t);
-    setReturned(window.sessionStorage.getItem(payingKey(t)) === '1');
     let active = true;
     void load(t, true).finally(() => {
       if (active) {
@@ -105,7 +99,6 @@ export default function BookingStatus() {
   // Forget the "paying" flag once the booking is settled either way.
   useEffect(() => {
     if (token !== null && status !== null && status.status !== 'pending') {
-      window.sessionStorage.removeItem(payingKey(token));
       forgetPendingBooking();
     }
   }, [token, status]);
@@ -118,7 +111,6 @@ export default function BookingStatus() {
     setPayError(null);
     try {
       const checkout = await publicApi.payBooking(token);
-      window.sessionStorage.setItem(payingKey(token), '1');
       rememberPendingBooking(token);
       await openCheckout(
         checkout.payment_session_id,
@@ -153,7 +145,7 @@ export default function BookingStatus() {
     rejected: 'bg-red-100 text-red-800',
     expired: 'bg-gray-200 text-gray-600',
   };
-  const banner = paymentBanner(status, now, returned);
+  const banner = paymentBanner(status, now);
   const msLeft = holdMsLeft(status, now);
 
   return (
