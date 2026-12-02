@@ -397,6 +397,8 @@ export interface PaymentCheckout {
 }
 
 export interface BookingStatus {
+  /** The booking number customers quote (for example CC-HUL-20261222-AB12). */
+  booking_reference: string;
   status: string;
   booking_name: string;
   plan_title: string;

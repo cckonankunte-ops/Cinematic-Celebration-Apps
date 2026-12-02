@@ -12,6 +12,7 @@ const minutes = (n: number): string => new Date(NOW + n * 60_000).toISOString();
 
 function status(overrides: Partial<BookingStatus> = {}): BookingStatus {
   return {
+    booking_reference: 'CC-HUL-20261225-AB12',
     status: 'pending',
     booking_name: 'Priya',
     plan_title: 'Plan',

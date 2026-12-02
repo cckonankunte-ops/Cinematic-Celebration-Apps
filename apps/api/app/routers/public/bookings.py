@@ -104,6 +104,7 @@ def get_booking_status(
         extra_minutes=booking.extra_minutes,
     )
     return PublicBookingStatus(
+        booking_reference=booking.booking_reference,
         status=booking.status,
         booking_name=booking.booking_name,
         plan_title=plan_title,

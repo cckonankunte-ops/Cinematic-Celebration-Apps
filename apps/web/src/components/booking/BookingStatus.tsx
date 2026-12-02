@@ -165,6 +165,7 @@ export default function BookingStatus() {
 
       <PaymentNotice
         banner={banner}
+        reference={status.booking_reference}
         advancePaise={status.advance_paise}
         countdown={formatCountdown(msLeft)}
         canPay={status.can_retry}
@@ -174,6 +175,7 @@ export default function BookingStatus() {
       />
 
       <dl className="mt-4 space-y-2 text-sm">
+        <Row label="Booking number" value={status.booking_reference} />
         <Row label="Name" value={status.booking_name} />
         <Row label="Plan" value={status.plan_title} />
         <Row label="Slot" value={status.slot_description} />
@@ -200,6 +202,7 @@ export default function BookingStatus() {
 
 interface NoticeProps {
   banner: ReturnType<typeof paymentBanner>;
+  reference: string;
   advancePaise: number;
   countdown: string;
   canPay: boolean;
@@ -210,6 +213,7 @@ interface NoticeProps {
 
 function PaymentNotice({
   banner,
+  reference,
   advancePaise,
   countdown,
   canPay,
@@ -231,8 +235,8 @@ function PaymentNotice({
     tone = 'border-green-200 bg-green-50 text-green-900';
     title = 'Payment received';
     body =
-      'Your booking is confirmed. If you gave an email address, we have ' +
-      'emailed you the details. You can always come back to this page.';
+      `Your booking is confirmed. Your booking number is ${reference}. ` +
+      'Your booking details are below. Please keep this page or note the number.';
   } else if (banner === 'processing') {
     title = 'Confirming your payment…';
     body =

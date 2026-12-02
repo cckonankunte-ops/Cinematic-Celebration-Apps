@@ -232,6 +232,7 @@ class PaymentCheckout(BaseModel):
 class PublicBookingStatus(BaseModel):
     """Read-only booking status looked up by public token."""
 
+    booking_reference: str = ""
     status: str
     booking_name: str
     plan_title: str

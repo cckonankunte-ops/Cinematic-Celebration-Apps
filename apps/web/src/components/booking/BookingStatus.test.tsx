@@ -9,6 +9,7 @@ function setToken(token: string): void {
 }
 
 const sampleStatus: Status = {
+  booking_reference: 'CC-HUL-20251225-AB12',
   status: 'accepted',
   booking_name: 'Priya S',
   plan_title: 'Starlight Package',
@@ -109,6 +110,11 @@ describe('BookingStatus online payment', () => {
     );
     render(<BookingStatus />);
     expect(await screen.findByText(/payment received/i)).toBeInTheDocument();
+    // States the booking is confirmed with its number; promises no email or message.
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/your booking is confirmed/i);
+    expect(notice).toHaveTextContent('CC-HUL-20251225-AB12');
+    expect(notice).not.toHaveTextContent(/email/i);
   });
 
   it('shows nothing extra for a manual booking', async () => {
