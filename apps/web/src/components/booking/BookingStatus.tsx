@@ -230,7 +230,9 @@ function PaymentNotice({
   if (banner === 'confirmed') {
     tone = 'border-green-200 bg-green-50 text-green-900';
     title = 'Payment received';
-    body = 'Your booking is confirmed. We have sent the details to you.';
+    body =
+      'Your booking is confirmed. If you gave an email address, we have ' +
+      'emailed you the details. You can always come back to this page.';
   } else if (banner === 'processing') {
     title = 'Confirming your payment…';
     body =

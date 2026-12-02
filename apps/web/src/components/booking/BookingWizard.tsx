@@ -451,6 +451,7 @@ export default function BookingWizard() {
     );
   }
 
+  const onlinePayment = location.online_payment === true;
   const totalGuests = draft.adults + draft.kids;
   const withinCap = draft.plan ? totalGuests <= draft.plan.max_people_allowed : false;
 
@@ -911,11 +912,23 @@ export default function BookingWizard() {
       {/* STEP 5 — Payment: terms + submit */}
       {step === 5 && (
         <section className="animate-fade-up space-y-4 rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900">Confirm &amp; request</h2>
+          <h2 className="text-lg font-bold text-gray-900">
+            {onlinePayment ? 'Review & pay' : 'Review & request'}
+          </h2>
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            This is a booking <strong>request</strong>. The total and advance
-            below are calculated by our team's system (server-authoritative). Pay
-            the advance to confirm; the balance is payable at the venue.
+            {onlinePayment ? (
+              <>
+                Pay the advance on the next screen to confirm your booking. Your
+                slot is held for a few minutes while you pay. The balance is
+                payable at the venue.
+              </>
+            ) : (
+              <>
+                Submit your request, then pay the advance by UPI as shown. Your
+                booking is confirmed once we receive it. The balance is payable
+                at the venue.
+              </>
+            )}
           </p>
 
           <dl className="space-y-1 text-sm">
@@ -1048,7 +1061,11 @@ export default function BookingWizard() {
                   disabled={submitting || !canSubmit}
                   className="flex-1 rounded-full bg-festive-hero px-7 py-2.5 sm:flex-none font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40"
                 >
-                  {submitting ? 'Submitting…' : 'Submit request'}
+                  {submitting
+                    ? 'Please wait…'
+                    : onlinePayment
+                      ? 'Pay advance'
+                      : 'Submit request'}
                 </button>
               )}
             </div>

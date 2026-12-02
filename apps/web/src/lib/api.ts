@@ -120,6 +120,8 @@ export interface Location {
   map_url?: string | null;
   /** 'slot' (pick a configured slot) | 'open' (pick start + duration). */
   booking_mode?: 'slot' | 'open';
+  /** True when this branch takes the advance online. */
+  online_payment?: boolean;
 }
 
 /**
