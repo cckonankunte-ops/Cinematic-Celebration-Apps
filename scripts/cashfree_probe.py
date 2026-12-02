@@ -104,7 +104,9 @@ def _shape(value: object, depth: int = 0) -> object:
 
 def cmd_order(args: argparse.Namespace) -> None:
     order_id = f"PROBE-{int(time.time())}-1"
-    expiry = (datetime.now(IST) + timedelta(minutes=20)).isoformat(timespec="seconds")
+    expiry = (datetime.now(IST) + timedelta(minutes=args.expiry_minutes)).isoformat(
+        timespec="seconds"
+    )
     meta: dict[str, str] = {"return_url": args.return_url}
     if args.notify_url:
         meta["notify_url"] = args.notify_url
@@ -262,6 +264,9 @@ def main() -> None:
     order.add_argument("--amount", default="1.00", help='rupees, e.g. "1.00"')
     order.add_argument("--notify-url", default="", help="public https webhook URL")
     order.add_argument("--return-url", default="https://example.com/return")
+    order.add_argument(
+        "--expiry-minutes", type=int, default=60, help="how long the order stays payable"
+    )
     order.set_defaults(func=cmd_order)
 
     status = sub.add_parser("status", help="show the order and its payments")
