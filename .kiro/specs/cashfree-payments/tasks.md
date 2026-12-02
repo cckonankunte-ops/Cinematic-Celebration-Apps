@@ -4,22 +4,20 @@ Branch: `feat/cashfree-payments`. Each task ends with `ruff`, `pytest`, `eslint`
 and `vitest` clean. Tests listed in `requirements.md` (T1 to T32) are covered by
 the tasks noted.
 
-- [ ] 1. Prove the Cashfree details in sandbox (no app code depends on guesses)
-  - [ ] 1.1 Owner: create sandbox App ID and Secret Key in the Cashfree
-        dashboard and put them in the Codespace `.env` (never in chat or git)
-  - [ ] 1.2 Add a throwaway script `scripts/cashfree_probe.py` that creates a
-        sandbox order, prints the response keys, and verifies a pasted webhook
-        signature with the Dev Studio sample. Confirm: pinned `x-api-version`,
-        the Get Order and payments response shapes, webhook field names, and the
-        signature formula. Record the findings at the top of `design.md`
-  - [ ] 1.3 Delete the script once the findings are recorded
+- [x] 1. Prove the Cashfree details in sandbox (no app code depends on guesses)
+  - [x] 1.1 Owner: create sandbox App ID and Secret Key in the Cashfree
+        dashboard and keep them out of chat and git (set in the terminal only)
+  - [x] 1.2 Throwaway probe created orders, paid them with test credentials,
+        and captured real webhooks. Findings are in `design.md` section 1.1
+  - [x] 1.3 Probe script deleted
 
 - [ ] 2. Configuration
   - [ ] 2.1 `core/payment_config.py`: load `PAYMENT_ACCOUNT_<KEY>_*`, the default
         account and `PAYMENT_BRANCH_ACCOUNTS` into a registry; built-in `manual`
         account; startup validation per R9.2 (no secret in errors)
   - [ ] 2.2 Add `GATEWAY_HOLD_MINUTES` (15), `GATEWAY_GRACE_MINUTES` (10),
-        `ONLINE_ADVANCE_MIN_PAISE`, `PUBLIC_SITE_URL` to `core/config.py`
+        `ONLINE_ADVANCE_MIN_PAISE`, `PUBLIC_SITE_URL`, `PUBLIC_API_URL`
+        (validated as an HTTPS URL with no doubled slashes) to `core/config.py`
   - [ ] 2.3 Update `.env.example` with every variable (no real values)
   - [ ] 2.4 Tests: T29, T33, T35, T36
 
@@ -108,16 +106,17 @@ the tasks noted.
 
 - [ ] 13. Sandbox end-to-end (owner + agent, in the Codespace, not the live VPS)
   - [ ] 13.1 Run the API and the customer site in the Codespace; forward the API
-        port with public visibility; register
-        `https://<codespace-url>/api/v1/webhooks/cashfree` in the **sandbox**
-        dashboard; whitelist the Codespace site domain for sandbox checkout
+        port with public visibility and set it as the public API URL setting.
+        Each order carries its own `notify_url`, so **no webhook endpoint is
+        registered in the dashboard** (avoids duplicate deliveries)
   - [ ] 13.2 Walk through: success, failure then retry, abandon and expiry,
         duplicate webhook (dashboard resend), gateway down fallback
   - [ ] 13.3 Fix whatever the sandbox shows; update the design notes
 
 - [ ] 14. Go live
   - [ ] 14.1 Owner: production keys into the server `.env`; whitelist
-        `cinematiccelebration.in` and `www`; register the production webhook
+        `cinematiccelebration.in` and `www` for checkout (no dashboard webhook
+        endpoint: orders carry their own `notify_url`)
   - [ ] 14.2 Set the `main` account to `ENV=production` with the production keys
         and webhook URL `/api/v1/webhooks/cashfree/main`; restart the API
   - [ ] 14.3 One small real payment, confirm auto-accept, refund it by hand in

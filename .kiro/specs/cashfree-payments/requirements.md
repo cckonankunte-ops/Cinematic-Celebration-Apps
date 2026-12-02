@@ -163,7 +163,10 @@ Acceptance criteria:
    example `/api/v1/webhooks/cashfree/main`), unauthenticated by user session,
    protected only by signature verification, and excluded from the admin router
    so admin origin checks do not apply. Each payment account has its own
-   address, registered in that account's dashboard.
+   address, which every order of that account carries as its `notify_url`. No
+   separate webhook endpoint is registered in the Cashfree dashboard, because
+   registering one as well delivers every event twice or more (proven in the
+   sandbox).
 2. THE system SHALL verify `x-webhook-signature` using HMAC-SHA256 over the
    `x-webhook-timestamp` header plus the **raw request body**, base64-encoded,
    with **that account's** secret key, compared in constant time. A delivery
@@ -265,7 +268,10 @@ Acceptance criteria:
    never in the database or admin screens) and list every variable in
    `.env.example`: the payment accounts and branch mapping described in R11,
    plus `GATEWAY_HOLD_MINUTES`, `GATEWAY_GRACE_MINUTES`,
-   `ONLINE_ADVANCE_MIN_PAISE` and `PUBLIC_SITE_URL`. Settings that belong to
+   `ONLINE_ADVANCE_MIN_PAISE`, `PUBLIC_SITE_URL` (customer site, for the return
+   page) and `PUBLIC_API_URL` (public HTTPS address of this API, for each
+   order's `notify_url`; validated at startup because Cashfree rejects a
+   malformed one). Settings that belong to
    one gateway (such as Cashfree's API version) are part of that account.
 2. IF a payment account is configured with a gateway provider and its
    credentials are missing, OR a branch is mapped to an account that is not

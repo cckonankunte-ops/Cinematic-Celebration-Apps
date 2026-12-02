@@ -36,9 +36,82 @@ behind the existing `PaymentProvider` interface, money is integer paise.
 - **Dashboard settings**: order expiry minimum 5 minutes; Transaction Time Limit
   minimum 10 minutes (we ask for 10).
 
-**[verify in sandbox]** exact `x-api-version` to pin (default `2023-08-01`),
-exact webhook payload field names, and the signature on a real sandbox delivery.
-Task 1 builds a small script that proves these before the rest depends on them.
+### 1.1 Verified in the sandbox (task 1, Dec 2026)
+
+Proved with a throwaway probe against the Cashfree **sandbox** using real orders,
+real test payments and real webhook deliveries. These facts replace the guesses
+above; the code is built on them.
+
+**API**
+- Pin `x-api-version: 2023-08-01`. Sandbox base URL `https://sandbox.cashfree.com/pg`.
+- Create order accepts: `order_id` such as `PROBE-1796190567-1` (uppercase letters,
+  digits, hyphens), `order_amount` as a 2-decimal **string**, `order_currency`,
+  `order_expiry_time` (ISO 8601 with the IST offset), `order_note`
+  (`Hulimavu | PROBE-REF`), `order_tags` (two keys, `branch` and `booking_ref`),
+  `customer_details` (`customer_id` and a 10-digit `customer_phone`), and
+  `order_meta` (`return_url`, `notify_url`).
+- The response returns the order, tags and note exactly as sent, plus
+  `cf_order_id`, `order_status` `ACTIVE` and `payment_session_id`. **Amounts come
+  back as floats** (`1.0`), so the code reads them as text into `Decimal` and never
+  uses a float for money.
+- `notify_url` is validated when the order is created: a malformed URL returns
+  HTTP 400 with code `order_meta.notify_url_invalid`. The setting that builds it
+  must be checked at startup.
+- `GET /orders/{id}` returns `order_status` `ACTIVE`, `PAID` or `EXPIRED`.
+  `GET /orders/{id}/payments` returns a **list**; each item has `cf_payment_id`,
+  `payment_status`, `payment_amount`, `payment_currency`, `payment_group`
+  (`upi`, `debit_card`, ...), `payment_method` (for example `{"upi": {...}}` or
+  `{"card": {...}}`), `payment_time` (when the customer started paying),
+  `payment_completion_time` (when it finished) and `is_captured`.
+- Observed payment statuses: `SUCCESS` (`is_captured` true), `FAILED`,
+  `USER_DROPPED`, `PENDING` (`is_captured` false). A UPI **QR-code** attempt can
+  sit `PENDING` while its order goes `EXPIRED`, which confirms the
+  reconcile-before-expire rule.
+- `payment_group` maps to our method: `upi` is UPI; `debit_card` and
+  `credit_card` are Card; anything else is Other. The received time is
+  `payment_completion_time` (the webhook `event_time` is the same instant).
+- Personal data appears in responses (`upi_id`, `customer_phone`, masked card
+  digits). None of it is logged or stored.
+
+**Webhooks**
+- Version `2023-08-01`. Headers: `x-webhook-signature`, `x-webhook-timestamp`,
+  `x-webhook-version`, `x-webhook-attempt`. There is **no `x-idempotency-key`**
+  in this version, so the processed-event key is
+  `<type>:<cf_payment_id>:<payment_status>`.
+- **Signature = `base64(HMAC-SHA256(secret, timestamp + rawBody))`**, verified on
+  every delivery.
+- Body: `{ "type", "event_time", "data": { "order": {order_id, order_amount,
+  order_currency, order_tags}, "payment": {cf_payment_id, payment_status,
+  payment_amount, payment_currency, payment_time, payment_group,
+  payment_method, ...}, "customer_details": {...}, ... } }`. Some deliveries add
+  sections such as `terminal_details` or `error_details`, so the parser reads
+  only the fields it needs and ignores the rest.
+- Event types seen: `PAYMENT_SUCCESS_WEBHOOK` (status `SUCCESS`),
+  `PAYMENT_FAILED_WEBHOOK` (`FAILED`, with `error_details`),
+  `PAYMENT_USER_DROPPED_WEBHOOK` (`USER_DROPPED`), and `WEBHOOK` (the dashboard's
+  test button, with `data.test_object` and no payment): the handler answers `200`
+  and ignores it.
+- **Duplicates are real.** With both a dashboard endpoint and a per-order
+  `notify_url`, one payment produced **four** success deliveries within about
+  50 ms, in slightly different layouts. With only the per-order `notify_url`,
+  each payment produced **exactly one**. Concurrent duplicates must still be safe
+  (unique payment id, row lock, processed-event record).
+- **Decision:** every order carries its own `notify_url`
+  (`.../api/v1/webhooks/cashfree/<account>`) and we do **not** register a separate
+  webhook endpoint in the Cashfree dashboard. Each order is self-describing, a
+  Codespace or production URL needs no dashboard change, and deliveries are not
+  doubled.
+- The webhook body contains the customer's phone, so the raw body is never logged.
+
+**Checkout**
+- The SDK script is `https://sdk.cashfree.com/js/v3/cashfree.js`; `Cashfree({mode:
+  'sandbox'})` then `checkout({paymentSessionId, redirectTarget: '_self'})` opens
+  hosted checkout from a page on another domain (a Codespace URL) without domain
+  whitelisting in the sandbox. Production domain whitelisting is still an
+  operations task (task 14).
+- Sandbox test data: UPI IDs `testsuccess@gocash`, `testfailure@gocash` and
+  `testuserdropped@gocash`; cards such as `4706131211212123` (expiry 03/2028,
+  CVV 123, OTP 111000).
 
 ## 2. Architecture
 
@@ -319,6 +392,7 @@ GATEWAY_HOLD_MINUTES=15
 GATEWAY_GRACE_MINUTES=10          # >= the dashboard Transaction Time Limit (10)
 ONLINE_ADVANCE_MIN_PAISE=50000
 PUBLIC_SITE_URL=https://cinematiccelebration.in
+PUBLIC_API_URL=https://api.cinematiccelebration.in   # builds each order's notify_url
 ```
 
 Today all three branches use `main`, so only the default and one account block
@@ -401,7 +475,8 @@ belongs to a booking and each booking to a branch (existing analytics by branch)
 2. Sandbox end to end in the **Codespace**, not on the live VPS
    (the `main` account with `ENV=sandbox`). Cashfree must reach our
    webhook over public HTTPS, so the API port is forwarded with **public**
-   visibility and that URL is registered in the **sandbox** dashboard. Running
+   visibility and that URL is set as `PUBLIC_API_URL` (orders carry it as their
+   `notify_url`; nothing is registered in the dashboard). Running
    sandbox on the production VPS is avoided because real customers would be sent
    to a test checkout.
 3. Whitelist the production domain, enter production keys, set
