@@ -71,7 +71,10 @@ function toInitialValues(booking: BookingRead): Partial<BookingCreateInput> {
  */
 function toApiMoney(
   values: BookingCreateValues,
-): Omit<CreateBookingBody, 'advance_amount_paise' | 'advance_method'> {
+): Omit<
+  CreateBookingBody,
+  'advance_amount_paise' | 'advance_method' | 'advance_channel'
+> {
   const {
     discount_rupees,
     food_rupees,
@@ -80,11 +83,16 @@ function toApiMoney(
     extra_time_rupees,
     advance_rupees: _ar,
     advance_method: _am,
+    advance_channel: _ac,
     ...rest
   } = values;
   void _ar;
   void _am;
-  const mapped: Omit<CreateBookingBody, 'advance_amount_paise' | 'advance_method'> = {
+  void _ac;
+  const mapped: Omit<
+  CreateBookingBody,
+  'advance_amount_paise' | 'advance_method' | 'advance_channel'
+> = {
     ...rest,
     discount_paise: rupeesToPaise(discount_rupees),
     food_paise: rupeesToPaise(food_rupees),
@@ -157,6 +165,7 @@ function CreateBooking({ locationId }: { locationId: number }): JSX.Element {
         ...(values.advance_rupees !== undefined
           ? {
               advance_method: values.advance_method,
+              advance_channel: values.advance_channel,
               advance_amount_paise: rupeesToPaise(values.advance_rupees),
             }
           : {}),

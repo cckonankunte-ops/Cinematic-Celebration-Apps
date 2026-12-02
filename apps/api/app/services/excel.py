@@ -22,6 +22,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from app.schemas.analytics import (
     CreatedBookingsResult,
+    PaymentHistoryResult,
     SlotAmountsResult,
     TodayIncomeResult,
 )
@@ -208,4 +209,54 @@ def build_today_income_xlsx(result: TodayIncomeResult) -> BytesIO:
         [f"Summary ({s.booking_count} bookings)", "", "", "", _rupees(s.received_paise)]
         + [_rupees(s.received_by_method.get(m, 0)) for m in methods]
     )
+    return _finalize(wb)
+
+
+_CHANNEL_LABELS = {
+    "cash": "Cash",
+    "shop_qr": "Shop QR",
+    "pos": "POS machine",
+    "advance_qr": "Advance QR",
+    "cashfree": "Cashfree online",
+    "other": "Other",
+    "unspecified": "Not specified",
+}
+
+
+def _channel_label(channel: str | None) -> str:
+    return _CHANNEL_LABELS.get(channel or "unspecified", channel or "Not specified")
+
+
+def build_payment_history_xlsx(result: PaymentHistoryResult) -> BytesIO:
+    """Payment-history workbook: one row per payment, then total and per-channel."""
+    columns: list[Column] = [
+        (
+            "Date and time (IST)",
+            lambda r: r.received_at.astimezone(_IST).strftime("%d %b %Y %H:%M"),
+        ),
+        ("Booking reference", lambda r: r.booking_reference),
+        ("Customer", lambda r: r.booking_name),
+        ("Channel", lambda r: _channel_label(r.channel)),
+        ("Method", lambda r: _method_label(r.method)),
+        ("Amount (Rs.)", lambda r: _rupees(r.amount_paise)),
+        ("Recorded by", lambda r: r.recorded_by),
+        ("Reference", lambda r: r.provider_ref or ""),
+        ("Note", lambda r: r.note or ""),
+        (
+            "Status",
+            lambda r: "Reversal" if r.is_reversal else ("Voided" if r.is_voided else ""),
+        ),
+    ]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Payments"
+    _write_sheet(ws, columns, result.rows)
+    s = result.summary
+    ws.append([])
+    gap = ["", "", "", ""]  # keep the amount in the Amount (Rs.) column
+    ws.append(
+        [f"Total received ({s.payment_count} payments)", *gap, _rupees(s.total_paise)]
+    )
+    for channel in sorted(s.by_channel):
+        ws.append([f"  {_channel_label(channel)}", *gap, _rupees(s.by_channel[channel])])
     return _finalize(wb)

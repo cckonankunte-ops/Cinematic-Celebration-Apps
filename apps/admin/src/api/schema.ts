@@ -38,6 +38,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/analytics/payment-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment History
+         * @description Every individual payment received in the range, oldest first.
+         */
+        get: operations["get_payment_history_api_v1_admin_analytics_payment_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/analytics/payment-history/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Payment History
+         * @description Excel export of the same rows (capped; ask to narrow a very large range).
+         */
+        get: operations["export_payment_history_api_v1_admin_analytics_payment_history_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/analytics/slot-amounts": {
         parameters: {
             query?: never;
@@ -1622,6 +1662,8 @@ export interface components {
         AdminBookingCreate: {
             /** Advance Amount Paise */
             advance_amount_paise?: number | null;
+            /** Advance Channel */
+            advance_channel?: ("cash" | "shop_qr" | "pos" | "advance_qr" | "other") | null;
             /** Advance Method */
             advance_method?: ("cash" | "upi" | "card" | "other") | null;
             /**
@@ -3345,6 +3387,11 @@ export interface components {
             /** Amount Paise */
             amount_paise: number;
             /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "cash" | "shop_qr" | "pos" | "advance_qr" | "other";
+            /**
              * Method
              * @enum {string}
              */
@@ -3354,12 +3401,74 @@ export interface components {
             /** Received At */
             received_at?: string | null;
         };
+        /** PaymentHistoryResult */
+        PaymentHistoryResult: {
+            /** Has More */
+            has_more: boolean;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Rows */
+            rows: components["schemas"]["PaymentHistoryRow"][];
+            summary: components["schemas"]["PaymentHistorySummary"];
+            /** Total Rows */
+            total_rows: number;
+        };
+        /** PaymentHistoryRow */
+        PaymentHistoryRow: {
+            /** Amount Paise */
+            amount_paise: number;
+            /** Booking Id */
+            booking_id: number;
+            /** Booking Name */
+            booking_name: string;
+            /** Booking Reference */
+            booking_reference: string;
+            /** Channel */
+            channel: string | null;
+            /** Id */
+            id: number;
+            /** Is Reversal */
+            is_reversal: boolean;
+            /** Is Voided */
+            is_voided: boolean;
+            /** Method */
+            method: string;
+            /** Note */
+            note: string | null;
+            /** Provider Ref */
+            provider_ref: string | null;
+            /**
+             * Received At
+             * Format: date-time
+             */
+            received_at: string;
+            /** Recorded By */
+            recorded_by: string;
+        };
+        /**
+         * PaymentHistorySummary
+         * @description Totals over the WHOLE filtered range, not just the returned page.
+         */
+        PaymentHistorySummary: {
+            /** By Channel */
+            by_channel: {
+                [key: string]: number;
+            };
+            /** Payment Count */
+            payment_count: number;
+            /** Total Paise */
+            total_paise: number;
+        };
         /** PaymentRead */
         PaymentRead: {
             /** Amount Paise */
             amount_paise: number;
             /** Booking Id */
             booking_id: number;
+            /** Channel */
+            channel?: string | null;
             /** Id */
             id: number;
             /** Is Voided */
@@ -4251,6 +4360,78 @@ export interface operations {
             query: {
                 location_id: number;
                 status?: ("pending" | "accepted" | "rejected" | "expired" | "cancelled")[];
+                date_from?: string | null;
+                date_to?: string | null;
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_payment_history_api_v1_admin_analytics_payment_history_get: {
+        parameters: {
+            query: {
+                location_id: number;
+                channel?: ("cash" | "shop_qr" | "pos" | "advance_qr" | "cashfree" | "other" | "unspecified")[];
+                limit?: number;
+                offset?: number;
+                date_from?: string | null;
+                date_to?: string | null;
+                date?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_payment_history_api_v1_admin_analytics_payment_history_export_get: {
+        parameters: {
+            query: {
+                location_id: number;
+                channel?: ("cash" | "shop_qr" | "pos" | "advance_qr" | "cashfree" | "other" | "unspecified")[];
                 date_from?: string | null;
                 date_to?: string | null;
                 date?: string | null;

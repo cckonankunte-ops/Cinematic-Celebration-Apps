@@ -96,3 +96,43 @@ class TodayIncomeSummary(BaseModel):
 class TodayIncomeResult(BaseModel):
     rows: list[TodayIncomeRow]
     summary: TodayIncomeSummary
+
+
+# --- Payment history: every individual payment received in the range ---------
+# ``unspecified`` selects payments recorded before channels existed (NULL).
+PaymentChannelFilter = Literal[
+    "cash", "shop_qr", "pos", "advance_qr", "cashfree", "other", "unspecified"
+]
+
+
+class PaymentHistoryRow(BaseModel):
+    id: int
+    received_at: datetime
+    booking_id: int
+    booking_reference: str
+    booking_name: str
+    channel: str | None  # None = not specified (older payment)
+    method: str
+    amount_paise: int  # negative on a reversal
+    recorded_by: str  # username, gateway name, "Migrated" or "Unknown user"
+    provider_ref: str | None
+    note: str | None
+    is_reversal: bool
+    is_voided: bool
+
+
+class PaymentHistorySummary(BaseModel):
+    """Totals over the WHOLE filtered range, not just the returned page."""
+
+    total_paise: int
+    payment_count: int
+    by_channel: dict[str, int]  # channel (or "unspecified") to net paise
+
+
+class PaymentHistoryResult(BaseModel):
+    rows: list[PaymentHistoryRow]
+    summary: PaymentHistorySummary
+    total_rows: int
+    limit: int
+    offset: int
+    has_more: bool

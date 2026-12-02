@@ -21,8 +21,8 @@ from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from app.core.errors import ValidationFailedError
 from app.core.security import CurrentUser, assert_location_access
@@ -30,10 +30,14 @@ from app.models.booking import Booking
 from app.models.booking_item import BookingItem
 from app.models.payment import Payment
 from app.models.plan import Plan
+from app.models.user import User
 from app.schemas.analytics import (
     AnalyticsSummary,
     CreatedBookingRow,
     CreatedBookingsResult,
+    PaymentHistoryResult,
+    PaymentHistoryRow,
+    PaymentHistorySummary,
     SlotAmountRow,
     SlotAmountsResult,
     TodayIncomeResult,
@@ -296,3 +300,126 @@ def today_income(
         received_by_method=by_method,
     )
     return TodayIncomeResult(rows=rows, summary=summary)
+
+
+# --- Payment history -------------------------------------------------------
+EXPORT_MAX_ROWS = 20_000
+
+
+def _recorded_by(username: str | None, provider: str | None, note: str | None) -> str:
+    """Who recorded a payment, for display."""
+    if username:
+        return username
+    if provider:
+        return provider.capitalize()
+    if note == "migrated":
+        return "Migrated"
+    return "Unknown user"
+
+
+def _payment_history_conditions(
+    location_id: int, start: datetime, end: datetime, channels: Sequence[str]
+) -> list:
+    conditions = [
+        Booking.location_id == location_id,
+        Payment.received_at >= start,
+        Payment.received_at < end,
+    ]
+    if channels:
+        named = [c for c in channels if c != "unspecified"]
+        clauses = []
+        if named:
+            clauses.append(Payment.channel.in_(named))
+        if "unspecified" in channels:
+            clauses.append(Payment.channel.is_(None))
+        conditions.append(or_(*clauses))
+    return conditions
+
+
+def payment_history(
+    db: Session,
+    actor: CurrentUser,
+    *,
+    location_id: int,
+    date_from: date,
+    date_to: date,
+    channels: Sequence[str],
+    limit: int,
+    offset: int,
+) -> PaymentHistoryResult:
+    """Every payment received (IST) in the range, oldest first, one row each.
+
+    Reversal rows are returned as their own negative rows, and the payment a
+    reversal voided is flagged, so the list always adds up to the ledger. The
+    summary covers the whole filtered range, independent of paging. No customer
+    phone or email is selected.
+    """
+    assert_location_access(actor, location_id)
+    validate_range(date_from, date_to)
+    start, end = _ist_bounds(date_from, date_to)
+    conditions = _payment_history_conditions(location_id, start, end, channels)
+
+    reversal = aliased(Payment)
+    is_voided = (
+        select(reversal.id).where(reversal.reverses_payment_id == Payment.id).exists()
+    )
+    rows_stmt = (
+        select(
+            Payment,
+            Booking.booking_reference,
+            Booking.booking_name,
+            User.username,
+            is_voided.label("is_voided"),
+        )
+        .join(Booking, Booking.id == Payment.booking_id)
+        .outerjoin(User, User.id == Payment.recorded_by_user_id)
+        .where(*conditions)
+        .order_by(Payment.received_at, Payment.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    rows = [
+        PaymentHistoryRow(
+            id=p.id,
+            received_at=p.received_at,
+            booking_id=p.booking_id,
+            booking_reference=reference,
+            booking_name=name,
+            channel=p.channel,
+            method=p.method,
+            amount_paise=p.amount_paise,
+            recorded_by=_recorded_by(username, p.provider, p.note),
+            provider_ref=p.provider_ref,
+            note=p.note,
+            is_reversal=p.reverses_payment_id is not None,
+            is_voided=bool(voided),
+        )
+        for p, reference, name, username, voided in db.execute(rows_stmt).all()
+    ]
+
+    channel_key = func.coalesce(Payment.channel, "unspecified")
+    totals_stmt = (
+        select(channel_key, func.sum(Payment.amount_paise), func.count())
+        .select_from(Payment)
+        .join(Booking, Booking.id == Payment.booking_id)
+        .where(*conditions)
+        .group_by(channel_key)
+    )
+    by_channel: dict[str, int] = {}
+    total_rows = 0
+    for key, amount, count in db.execute(totals_stmt).all():
+        by_channel[key] = int(amount)
+        total_rows += int(count)
+
+    return PaymentHistoryResult(
+        rows=rows,
+        summary=PaymentHistorySummary(
+            total_paise=sum(by_channel.values()),
+            payment_count=total_rows,
+            by_channel=by_channel,
+        ),
+        total_rows=total_rows,
+        limit=limit,
+        offset=offset,
+        has_more=offset + len(rows) < total_rows,
+    )

@@ -85,7 +85,7 @@ def test_full_booking_request_to_confirmation(client: TestClient, db: Session) -
 
     pay = client.post(
         f"/api/v1/admin/bookings/{booking.id}/payments",
-        json={"method": "upi", "amount_paise": 50000, "note": "advance"},
+        json={"method": "upi", "channel": "shop_qr", "amount_paise": 50000, "note": "advance"},
         headers=_ORIGIN,
     )
     assert pay.status_code == 201

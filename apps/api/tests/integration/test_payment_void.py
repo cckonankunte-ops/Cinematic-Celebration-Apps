@@ -73,10 +73,10 @@ def test_multiple_partial_payments_sum_and_due(db: Session) -> None:
     admin = _admin(db)
 
     payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
     payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="cash", amount_paise=150000), admin
+        db, booking.id, PaymentCreate(method="cash", channel="cash", amount_paise=150000), admin
     )
 
     assert payments_service.amount_paid_paise(db, booking.id) == 200000
@@ -90,7 +90,7 @@ def test_overpayment_yields_negative_due(db: Session) -> None:
     admin = _admin(db)
 
     payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="cash", amount_paise=500000), admin
+        db, booking.id, PaymentCreate(method="cash", channel="cash", amount_paise=500000), admin
     )
     derived = payments_service.derive_amounts_for_booking(db, booking)
     assert derived.amount_paid_paise == 500000
@@ -102,7 +102,7 @@ def test_void_by_staff_forbidden_no_reversal(db: Session) -> None:
     loc, booking = _seed_booking(db)
     admin = _admin(db)
     payment = payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
     before = payments_service.list_payments(db, booking.id)
 
@@ -121,7 +121,7 @@ def test_void_by_admin_inserts_reversal_and_audit(db: Session) -> None:
     _loc, booking = _seed_booking(db)
     admin = _admin(db)
     payment = payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
 
     ledger = payments_service.void_payment(
@@ -151,7 +151,7 @@ def test_void_same_payment_twice_rejected(db: Session) -> None:
     _loc, booking = _seed_booking(db)
     admin = _admin(db)
     payment = payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
     payments_service.void_payment(
         db, booking.id, payment.id, reason="duplicate", actor=admin
@@ -172,7 +172,7 @@ def test_void_a_reversal_row_rejected(db: Session) -> None:
     _loc, booking = _seed_booking(db)
     admin = _admin(db)
     payment = payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
     ledger = payments_service.void_payment(
         db, booking.id, payment.id, reason="duplicate", actor=admin
@@ -190,7 +190,7 @@ def test_void_blank_reason_rejected_no_add(db: Session) -> None:
     _loc, booking = _seed_booking(db)
     admin = _admin(db)
     payment = payments_service.record_payment(
-        db, booking.id, PaymentCreate(method="upi", amount_paise=50000), admin
+        db, booking.id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=50000), admin
     )
     before = payments_service.list_payments(db, booking.id)
 

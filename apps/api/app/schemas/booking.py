@@ -16,7 +16,12 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.phone import normalize_indian_mobile
-from app.schemas.payment import PaymentRead
+from app.schemas.payment import (
+    CHANNEL_DEFAULT_METHOD,
+    ManualChannel,
+    PaymentRead,
+    check_cash_pairing,
+)
 
 
 def _validate_half_hour(value: time | None) -> time | None:
@@ -280,8 +285,23 @@ class AdminBookingCreate(BookingCreate):
     # total); when None, no payment is recorded.
     advance_amount_paise: int | None = Field(default=None, gt=0)
     advance_method: Literal["cash", "upi", "card", "other"] | None = None
+    # Where the advance was received. Required whenever an advance amount is
+    # given; when the method is omitted it defaults to the channel's usual one.
+    advance_channel: ManualChannel | None = None
     # Lead CRM: set when the booking is created from a lead (R9.3).
     lead_id: int | None = None
+
+    @model_validator(mode="after")
+    def _advance_needs_channel(self) -> AdminBookingCreate:
+        if self.advance_amount_paise is None:
+            return self
+        if self.advance_channel is None:
+            raise ValueError("advance_channel is required when an advance is recorded.")
+        if self.advance_method is None:
+            default_method = CHANNEL_DEFAULT_METHOD[self.advance_channel]
+            self.advance_method = default_method  # type: ignore[assignment]
+        check_cash_pairing(self.advance_method, self.advance_channel)
+        return self
 
 
 class BookingUpdate(BaseModel):

@@ -1,10 +1,12 @@
 /**
- * Admin-only analytics. Three tabs:
+ * Admin-only analytics. Four tabs (the last lists every individual payment):
  *  - Slot amount: bookings by CELEBRATION date, with all their payments.
  *  - Bookings created: bookings by creation date (what they ordered, owe).
  *  - Today income: payments RECEIVED in the date(s), per method.
- * A shared From/To date range (default today) and a status filter (default
- * accepted) apply to every tab; Export streams the server-built `.xlsx`.
+ *  - Payment history: each payment as its own row, with a channel filter.
+ * A shared From/To date range (default today) applies to every tab. The three
+ * booking tabs also take a status filter (default accepted); Payment history
+ * takes a channel filter instead. Export streams the server-built `.xlsx`.
  * The route is admin-gated; this page also defensively checks the role.
  */
 
@@ -16,11 +18,19 @@ import { useAuth } from '@/features/auth/useAuth';
 import { useLocation } from '@/features/location/useLocation';
 import { CreatedBookingsTable } from './CreatedBookingsTable';
 import { SlotAmountTable } from './SlotAmountTable';
+import { PaymentHistoryTable } from './PaymentHistoryTable';
 import { TodayIncomeTable } from './TodayIncomeTable';
-import { buildAnalyticsQuery, useCreatedBookings, useSlotAmounts, useTodayIncome } from './queries';
+import {
+  buildAnalyticsQuery,
+  useCreatedBookings,
+  usePaymentHistory,
+  useSlotAmounts,
+  useTodayIncome,
+} from './queries';
+import { channelLabel, FILTER_CHANNELS, type PaymentChannelFilter } from '@/lib/payment-channels';
 import type { AnalyticsFilters, BookingStatusName } from './types';
 
-type Tab = 'slot' | 'created' | 'income';
+type Tab = 'slot' | 'created' | 'income' | 'payments';
 
 const TABS: Array<{ value: Tab; label: string; exportPath: string }> = [
   { value: 'slot', label: 'Slot amount', exportPath: '/api/v1/admin/analytics/slot-amounts/export' },
@@ -33,6 +43,11 @@ const TABS: Array<{ value: Tab; label: string; exportPath: string }> = [
     value: 'income',
     label: 'Today income',
     exportPath: '/api/v1/admin/analytics/today-income/export',
+  },
+  {
+    value: 'payments',
+    label: 'Payment history',
+    exportPath: '/api/v1/admin/analytics/payment-history/export',
   },
 ];
 
@@ -68,6 +83,8 @@ export function AnalyticsPage(): JSX.Element {
   // (money received counts even if the booking was later cancelled).
   const [bookingStatuses, setBookingStatuses] = useState<BookingStatusName[]>(['accepted']);
   const [incomeStatuses, setIncomeStatuses] = useState<BookingStatusName[]>([]);
+  // Payment history: none selected means every channel.
+  const [channels, setChannels] = useState<PaymentChannelFilter[]>([]);
 
   const bookingFilters: AnalyticsFilters = { dateFrom, dateTo, statuses: bookingStatuses };
   const incomeFilters: AnalyticsFilters = { dateFrom, dateTo, statuses: incomeStatuses };
@@ -75,6 +92,8 @@ export function AnalyticsPage(): JSX.Element {
   const slot = useSlotAmounts(selectedLocationId, bookingFilters, tab === 'slot');
   const created = useCreatedBookings(selectedLocationId, bookingFilters, tab === 'created');
   const income = useTodayIncome(selectedLocationId, incomeFilters, tab === 'income');
+  const paymentFilters: AnalyticsFilters = { dateFrom, dateTo, statuses: [], channels };
+  const payments = usePaymentHistory(selectedLocationId, paymentFilters, tab === 'payments');
 
   // Defensive: the route is admin-gated, but never render financials to a
   // non-admin even if the component is somehow mounted.
@@ -83,9 +102,11 @@ export function AnalyticsPage(): JSX.Element {
   }
 
   const isIncome = tab === 'income';
+  const isPayments = tab === 'payments';
   const statuses = isIncome ? incomeStatuses : bookingStatuses;
   const setStatuses = isIncome ? setIncomeStatuses : setBookingStatuses;
-  const active = tab === 'slot' ? slot : tab === 'created' ? created : income;
+  const active =
+    tab === 'slot' ? slot : tab === 'created' ? created : tab === 'income' ? income : payments;
   const activeTab = TABS.find((t) => t.value === tab) as (typeof TABS)[number];
   const rangeInvalid = dateFrom !== '' && dateTo !== '' && dateTo < dateFrom;
 
@@ -95,14 +116,18 @@ export function AnalyticsPage(): JSX.Element {
     );
   };
 
+  const toggleChannel = (value: PaymentChannelFilter): void => {
+    setChannels((prev) =>
+      prev.includes(value) ? prev.filter((c) => c !== value) : [...prev, value],
+    );
+  };
+
   const onExport = (): void => {
     if (selectedLocationId === null || rangeInvalid) {
       return;
     }
-    const params = buildAnalyticsQuery(
-      selectedLocationId,
-      isIncome ? incomeFilters : bookingFilters,
-    ).toString();
+    const exportFilters = isPayments ? paymentFilters : isIncome ? incomeFilters : bookingFilters;
+    const params = buildAnalyticsQuery(selectedLocationId, exportFilters).toString();
     triggerDownload(exportUrl(activeTab.exportPath, {}) + `?${params}`);
   };
 
@@ -176,33 +201,63 @@ export function AnalyticsPage(): JSX.Element {
         <p className="text-sm text-red-600">&lsquo;To&rsquo; date cannot be before &lsquo;From&rsquo; date.</p>
       )}
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Booking status">
-        <span className="text-sm text-gray-600">Status</span>
-        {STATUSES.map((s) => (
-          <button
-            key={s.value}
-            type="button"
-            aria-pressed={statuses.includes(s.value)}
-            onClick={() => toggleStatus(s.value)}
-            className={chipClass(statuses.includes(s.value))}
-          >
-            {s.label}
-          </button>
-        ))}
-        {isIncome && statuses.length === 0 && (
-          <span className="text-xs text-gray-500">All statuses</span>
-        )}
-      </div>
+      {isPayments ? (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Channel">
+          <span className="text-sm text-gray-600">Channel</span>
+          {FILTER_CHANNELS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={channels.includes(c)}
+              onClick={() => toggleChannel(c)}
+              className={chipClass(channels.includes(c))}
+            >
+              {channelLabel(c === 'unspecified' ? null : c)}
+            </button>
+          ))}
+          {channels.length === 0 && <span className="text-xs text-gray-500">All channels</span>}
+        </div>
+      ) : (
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Booking status"
+        >
+          <span className="text-sm text-gray-600">Status</span>
+          {STATUSES.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              aria-pressed={statuses.includes(s.value)}
+              onClick={() => toggleStatus(s.value)}
+              className={chipClass(statuses.includes(s.value))}
+            >
+              {s.label}
+            </button>
+          ))}
+          {isIncome && statuses.length === 0 && (
+            <span className="text-xs text-gray-500">All statuses</span>
+          )}
+        </div>
+      )}
 
       {active.isLoading && <p className="text-sm text-gray-500">Loading analytics…</p>}
       {active.isError && <p className="text-sm text-red-600">Failed to load analytics.</p>}
-      {!isIncome && statuses.length === 0 && (
+      {!isIncome && !isPayments && statuses.length === 0 && (
         <p className="text-sm text-amber-700">Select at least one status to see bookings.</p>
       )}
 
       {tab === 'slot' && slot.data && <SlotAmountTable result={slot.data} />}
       {tab === 'created' && created.data && <CreatedBookingsTable result={created.data} />}
       {tab === 'income' && income.data && <TodayIncomeTable result={income.data} />}
+      {tab === 'payments' && payments.data && (
+        <PaymentHistoryTable
+          pages={payments.data.pages}
+          hasMore={payments.hasNextPage}
+          isLoadingMore={payments.isFetchingNextPage}
+          onLoadMore={() => void payments.fetchNextPage()}
+        />
+      )}
     </section>
   );
 }

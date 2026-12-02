@@ -227,6 +227,24 @@
             ],
             "title": "Advance Amount Paise"
           },
+          "advance_channel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cash",
+                  "shop_qr",
+                  "pos",
+                  "advance_qr",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Advance Channel"
+          },
           "advance_method": {
             "anyOf": [
               {
@@ -5296,6 +5314,17 @@
             "title": "Amount Paise",
             "type": "integer"
           },
+          "channel": {
+            "enum": [
+              "cash",
+              "shop_qr",
+              "pos",
+              "advance_qr",
+              "other"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
           "method": {
             "enum": [
               "cash",
@@ -5332,9 +5361,172 @@
         },
         "required": [
           "method",
+          "channel",
           "amount_paise"
         ],
         "title": "PaymentCreate",
+        "type": "object"
+      },
+      "PaymentHistoryResult": {
+        "properties": {
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentHistoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PaymentHistorySummary"
+          },
+          "total_rows": {
+            "title": "Total Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "summary",
+          "total_rows",
+          "limit",
+          "offset",
+          "has_more"
+        ],
+        "title": "PaymentHistoryResult",
+        "type": "object"
+      },
+      "PaymentHistoryRow": {
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "booking_id": {
+            "title": "Booking Id",
+            "type": "integer"
+          },
+          "booking_name": {
+            "title": "Booking Name",
+            "type": "string"
+          },
+          "booking_reference": {
+            "title": "Booking Reference",
+            "type": "string"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_reversal": {
+            "title": "Is Reversal",
+            "type": "boolean"
+          },
+          "is_voided": {
+            "title": "Is Voided",
+            "type": "boolean"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "provider_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Ref"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "recorded_by": {
+            "title": "Recorded By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "received_at",
+          "booking_id",
+          "booking_reference",
+          "booking_name",
+          "channel",
+          "method",
+          "amount_paise",
+          "recorded_by",
+          "provider_ref",
+          "note",
+          "is_reversal",
+          "is_voided"
+        ],
+        "title": "PaymentHistoryRow",
+        "type": "object"
+      },
+      "PaymentHistorySummary": {
+        "description": "Totals over the WHOLE filtered range, not just the returned page.",
+        "properties": {
+          "by_channel": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Channel",
+            "type": "object"
+          },
+          "payment_count": {
+            "title": "Payment Count",
+            "type": "integer"
+          },
+          "total_paise": {
+            "title": "Total Paise",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_paise",
+          "payment_count",
+          "by_channel"
+        ],
+        "title": "PaymentHistorySummary",
         "type": "object"
       },
       "PaymentRead": {
@@ -5346,6 +5538,17 @@
           "booking_id": {
             "title": "Booking Id",
             "type": "integer"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
           },
           "id": {
             "title": "Id",
@@ -8028,6 +8231,259 @@
           }
         },
         "summary": "Export Created Bookings",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/payment-history": {
+      "get": {
+        "description": "Every individual payment received in the range, oldest first.",
+        "operationId": "get_payment_history_api_v1_admin_analytics_payment_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "location_id",
+            "required": true,
+            "schema": {
+              "title": "Location Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "enum": [
+                  "cash",
+                  "shop_qr",
+                  "pos",
+                  "advance_qr",
+                  "cashfree",
+                  "other",
+                  "unspecified"
+                ],
+                "type": "string"
+              },
+              "title": "Channel",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentHistoryResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Payment History",
+        "tags": [
+          "admin-analytics"
+        ]
+      }
+    },
+    "/api/v1/admin/analytics/payment-history/export": {
+      "get": {
+        "description": "Excel export of the same rows (capped; ask to narrow a very large range).",
+        "operationId": "export_payment_history_api_v1_admin_analytics_payment_history_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "location_id",
+            "required": true,
+            "schema": {
+              "title": "Location Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": [],
+              "items": {
+                "enum": [
+                  "cash",
+                  "shop_qr",
+                  "pos",
+                  "advance_qr",
+                  "cashfree",
+                  "other",
+                  "unspecified"
+                ],
+                "type": "string"
+              },
+              "title": "Channel",
+              "type": "array"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Payment History",
         "tags": [
           "admin-analytics"
         ]

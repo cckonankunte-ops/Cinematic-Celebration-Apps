@@ -52,7 +52,7 @@ def _seed(db: Session, role: str) -> tuple[int, CurrentUser]:
 
 def _pay(db: Session, booking_id: int, amount: int, actor: CurrentUser) -> None:
     payments_service.record_payment(
-        db, booking_id, PaymentCreate(method="upi", amount_paise=amount), actor
+        db, booking_id, PaymentCreate(method="upi", channel="shop_qr", amount_paise=amount), actor
     )
 
 
