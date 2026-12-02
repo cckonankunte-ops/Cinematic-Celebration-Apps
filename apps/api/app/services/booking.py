@@ -1851,7 +1851,9 @@ def expire_pending_bookings(db: Session) -> int:
     bookings = list(
         db.execute(
             select(Booking).where(
-                Booking.status == "pending", Booking.created_at < cutoff
+                Booking.status == "pending",
+                Booking.payment_mode == "manual",
+                Booking.created_at < cutoff,
             )
         ).scalars()
     )
