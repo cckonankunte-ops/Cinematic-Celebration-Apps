@@ -122,12 +122,20 @@ the tasks noted.
   - [x] 13.3 Fix whatever the sandbox shows; update the design notes
 
 - [ ] 14. Go live
-  - [ ] 14.1 Owner: production keys into the server `.env`; whitelist
+  - [x] 14.1 Owner: production keys into the server `.env`; whitelist
         `cinematiccelebration.in` and `www` for checkout (no dashboard webhook
         endpoint: orders carry their own `notify_url`)
-  - [ ] 14.2 Set the `main` account to `ENV=production` with the production keys
+        - The production key pair was rotated after go-live (the earlier one had
+          been shared in chat).
+  - [x] 14.2 Set the `main` account to `ENV=production` with the production keys
         and webhook URL `/api/v1/webhooks/cashfree/main`; restart the API
-  - [ ] 14.3 One small real payment, confirm auto-accept, refund it by hand in
+        - Server is on `main`; the expiry cron (`expire_pending`, every minute)
+          is installed and logs to `/var/log/cc/expire.log`.
+  - [x] 14.3 One small real payment, confirm auto-accept, refund it by hand in
         the dashboard, void the ledger entry
+        - Done: a real Rs 500 UPI payment was accepted automatically; refunded in
+          Cashfree, payment voided in admin, booking cancelled.
   - [ ] 14.4 Watch the first few days; rollback is mapping the default account to
         `manual` and restarting the API
+        - Also look for the first abandoned booking: it should show `expired`
+          about 25 minutes after it was made (this closes 13.2).
