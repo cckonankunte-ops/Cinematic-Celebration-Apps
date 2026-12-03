@@ -13,6 +13,7 @@ import { ApiError } from '@/api/client';
 import { formatRupees, paiseToRupees, rupeesToPaise } from '@/lib/money';
 import { useLocation } from '@/features/location/useLocation';
 import { BookingForm } from './BookingForm';
+import { OnlinePaymentNotice } from './OnlinePaymentNotice';
 import { PaymentHistory } from './PaymentHistory';
 import {
   useBooking,
@@ -239,6 +240,7 @@ function EditBooking({ bookingId }: { bookingId: number }): JSX.Element {
       <h1 className="text-xl font-semibold text-gray-900">
         Edit booking <span className="font-mono">{booking.booking_reference}</span>
       </h1>
+      <OnlinePaymentNotice booking={booking} />
       <BookingForm
         locationId={booking.location_id}
         bookingId={bookingId}

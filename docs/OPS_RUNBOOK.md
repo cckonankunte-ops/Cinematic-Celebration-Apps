@@ -276,10 +276,185 @@ back to staff first). Restoring the step-1 dump is the other way back.
 
 ---
 
+## 9. Online payments (Cashfree)
+
+Customers pay the booking advance online; a confirmed payment accepts the
+booking automatically. With no `PAYMENT_ACCOUNT_*` variables set, everything stays
+on manual UPI exactly as before. Design: `.kiro/specs/cashfree-payments/design.md`.
+
+### How it behaves
+
+- The amount is the branch advance (Catalog, Advance rules), never less than
+  `ONLINE_ADVANCE_MIN_PAISE` (Rs 500) and never more than the total.
+- The slot is held `pending` for `GATEWAY_HOLD_MINUTES` (15) while the customer
+  pays. A confirmed payment makes it `accepted` at once. If the hold plus
+  `GATEWAY_GRACE_MINUTES` (10) pass with no payment, the cron job (every minute)
+  asks Cashfree one last time, then expires it. It never expires a booking while a
+  payment is in flight, when money is recorded on it, or when Cashfree cannot be
+  reached.
+- A customer can give a held slot up (**Cancel and choose another slot**), and
+  starting a new booking in the same browser gives up the earlier hold. Both are
+  done only when no money is recorded and Cashfree shows no payment under way; if
+  Cashfree cannot be asked, nothing is released. A booking nobody comes back to is
+  released by the cron job about `GATEWAY_HOLD_MINUTES` + `GATEWAY_GRACE_MINUTES`
+  after it was made (25 minutes by default, although the customer's countdown is
+  the 15-minute hold). Lower the grace to release abandoned slots sooner.
+- If Cashfree is down when the customer submits, the booking falls back to the
+  manual UPI flow (stays `pending`, staff accept it after seeing the money).
+- Refunds are manual, in the Cashfree dashboard. There is no refund button.
+
+### Server settings (`.env`)
+
+| Variable | Meaning |
+|---|---|
+| `PAYMENT_ACCOUNT_<KEY>_PROVIDER` / `_ENV` / `_APP_ID` / `_SECRET_KEY` | One block per Cashfree account. `_ENV` is `sandbox` or `production`. |
+| `PAYMENT_DEFAULT_ACCOUNT` | Account used by branches with no mapping. |
+| `PAYMENT_BRANCH_ACCOUNTS` | `branch-slug:account,...` to give a branch its own account. |
+| `PUBLIC_API_URL` / `PUBLIC_SITE_URL` | Public https addresses, no trailing slash. Checked at startup; the API refuses to start if they are malformed. |
+| `GATEWAY_HOLD_MINUTES`, `GATEWAY_GRACE_MINUTES`, `ONLINE_ADVANCE_MIN_PAISE` | Timing and minimum amount. |
+
+Secrets live only in `.env` on the server. Never put them in the database, git or
+chat. The branch name is sent with every order, so each payment is tagged with its
+branch in the Cashfree dashboard. An order remembers its account, so changing a
+mapping never re-routes a payment already in progress.
+
+### Cashfree dashboard setup (once per account)
+
+1. Create the App ID and Secret Key (sandbox first, then production).
+2. **Do not add a webhook endpoint.** Every order carries its own webhook address
+   (`PUBLIC_API_URL/api/v1/webhooks/cashfree/<account>`). A dashboard endpoint as
+   well makes Cashfree deliver each event several times.
+3. Whitelist the website domains for checkout (`cinematiccelebration.in` and
+   `www.cinematiccelebration.in`) if the dashboard asks for them.
+4. Leave Cashfree's own order time limit at its default; the app sets each order's
+   expiry itself.
+
+### Going live
+
+1. Back up the database (section 8 shows the `pg_dump` line), then deploy with the
+   migrate-first flow: build, run `alembic upgrade head` with the new image (expect
+   `0028`), then `up -d api`.
+2. Set the production block in `.env` (`_ENV=production`, production keys) and
+   `PUBLIC_API_URL` / `PUBLIC_SITE_URL`, then restart the API. Check
+   `curl https://api.cinematiccelebration.in/healthz` after about 10 seconds.
+3. Make one small real booking and pay it. Confirm: booking becomes `accepted`,
+   one Cashfree row appears in its payment history, and the confirmation email
+   arrives. Then refund it by hand in the dashboard and void the payment (below).
+4. Rotate any key that was ever shared in chat or a file.
+
+### Deploy commands (first release, migration `0028`)
+
+Roll out in two stages so the risky part is small and reversible. Stage A ships the
+code and the migration with no payment settings, so every booking stays manual and
+nothing changes for customers. Stage B switches online payment on.
+
+Stage A: deploy dark (on the droplet, `ssh deploy@142.93.208.192`)
+
+```bash
+cd ~/Cinematic-Celebration-Apps
+git rev-parse --short HEAD           # note this commit, it is the rollback point
+free -h
+cd deploy
+docker compose --env-file ../.env exec -T postgres pg_dump -U cinematic -d cinematic -Fc > ~/pre_0028_$(date +%F).dump
+ls -lh ~/pre_0028_*.dump             # must be a real size, not 0
+cd .. && git fetch origin && git checkout feat/cashfree-payments && git pull --ff-only
+cd deploy && docker compose --env-file ../.env build api
+docker compose --env-file ../.env run --rm api alembic upgrade head
+docker compose --env-file ../.env run --rm api alembic current       # expect 0028 (head)
+docker compose --env-file ../.env up -d api
+sleep 10 && curl -fsS https://api.cinematiccelebration.in/healthz
+docker compose --env-file ../.env logs --tail=30 api
+```
+
+Then merge the pull request on GitHub (Cloudflare Pages rebuilds the customer site and
+admin), and move the server to `main`: `cd ~/Cinematic-Celebration-Apps && git checkout
+main && git pull --ff-only`. The new site and admin work with the old API and the new
+API works with the old site, so the order of these two does not matter.
+
+Stage B: switch online payment on
+
+1. In Cashfree, create a NEW production key pair and disable any older pair.
+2. On the droplet add the production block to `~/Cinematic-Celebration-Apps/.env`
+   (type the values on the server; never paste them into chat or git):
+
+   ```
+   PAYMENT_ACCOUNT_MAIN_PROVIDER=cashfree
+   PAYMENT_ACCOUNT_MAIN_ENV=production
+   PAYMENT_ACCOUNT_MAIN_APP_ID=<production App ID>
+   PAYMENT_ACCOUNT_MAIN_SECRET_KEY=<production Secret Key>
+   PAYMENT_DEFAULT_ACCOUNT=main
+   PUBLIC_API_URL=https://api.cinematiccelebration.in
+   PUBLIC_SITE_URL=https://cinematiccelebration.in
+   ```
+
+   Leave `GATEWAY_HOLD_MINUTES` and `GATEWAY_GRACE_MINUTES` out (the defaults are 15
+   and 10). Do not copy the short test values used in a Codespace.
+3. Restart and check the settings were read (prints names only, never secrets):
+
+   ```bash
+   cd ~/Cinematic-Celebration-Apps/deploy
+   docker compose --env-file ../.env up -d --force-recreate api
+   sleep 10 && curl -fsS https://api.cinematiccelebration.in/healthz
+   docker compose --env-file ../.env exec -T api python -c "from app.core.payment_config import get_payment_config as g; c=g(); print(list(c.accounts), c.default_account)"
+   ```
+
+   Expect `['manual', 'main'] main`. If the API refuses to start, the log names the
+   bad variable (usually a trailing slash in a URL).
+4. Make one small real booking, pay it, and check it is `accepted` with one Cashfree
+   row in its payment history. Refund it in Cashfree, then void the payment in admin
+   and cancel the booking.
+
+Code rollback: `git checkout <the noted commit>`, rebuild and `up -d api`. The
+migration only adds columns and tables with defaults, so the old code runs on the
+migrated database; no downgrade is needed. Restoring the `pre_0028` dump is the last
+resort.
+
+### Rolling back to manual
+
+Remove (or comment out) the `PAYMENT_ACCOUNT_*` lines in `.env` and restart the
+API. New bookings are manual again. Bookings already waiting on an online payment
+are still checked, and a late payment on one is recorded and flagged (below).
+Nothing needs to be migrated back.
+
+### Refund by hand and void the entry
+
+1. Open the booking in the admin panel. If it shows **Payment received that needs a
+   refund**, or you simply need to refund, note the payment row (Cashfree online,
+   with its reference).
+2. In the Cashfree dashboard, find the payment by that reference and refund it.
+3. Back in the booking, **Void** the payment (admin only) with a reason such as
+   "refunded in Cashfree". The ledger then matches the money, and the warning goes.
+
+### A payment arrives on an inactive booking
+
+If a customer pays after their slot was released, the app records the money and
+checks the slot: if it is still free the booking is reinstated and accepted
+automatically; if not, the booking stays expired and shows the refund warning
+(also written to the booking history as `payment_needs_refund`). Refund it as
+above. A second online payment on an already-paid booking is flagged the same way.
+The warning on an accepted booking stays while the paid total is above the
+advance, so it can also show if the customer later pays the balance at the venue
+before you have settled the extra payment.
+
+### When something looks wrong
+
+- Customer says they paid but the booking is pending: open the booking's status
+  page (`/booking-status?token=...`); it asks Cashfree directly. The cron job also
+  re-checks every minute, so it normally resolves itself within a minute or two.
+- Check the API log for `payment_needs_refund`, `payment_amount_mismatch` and
+  `webhook_success_not_confirmed` (JSON, one line each, never any card or UPI
+  details).
+- Webhook answers: 401 bad signature (wrong secret key for that account), 404
+  unknown account or provider in the address, 503 Cashfree could not confirm yet
+  (Cashfree retries by itself).
+
+---
+
 ## Notes
 
 - Always include `--env-file ../.env`.
 - `psql` heredocs and the Python heredoc in section 1 must keep their real line
   breaks — do not paste them as a single collapsed line.
+- Rotate any payment gateway keys that were ever shared in chat or a file.
 - Rotate all secrets (DB password, JWT secret, R2 keys, owner password) before
   production cutover; the staging values were shared in plaintext during setup.

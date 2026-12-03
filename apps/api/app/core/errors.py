@@ -153,6 +153,42 @@ class NotFoundError(AppError):
     message = "The requested resource was not found."
 
 
+class GatewayUnavailableError(AppError):
+    """The payment gateway could not be reached or is refusing our credentials.
+
+    Network errors, timeouts, 5xx, rate limits and authentication failures all
+    land here: nothing was charged and the caller may fall back to manual UPI.
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    code = "PAYMENT_GATEWAY_UNAVAILABLE"
+    message = "Online payment is temporarily unavailable."
+
+
+class GatewayRejectedError(AppError):
+    """The gateway understood the request and refused it (a 4xx validation error)."""
+
+    status_code = status.HTTP_502_BAD_GATEWAY
+    code = "PAYMENT_GATEWAY_REJECTED"
+    message = "The payment gateway rejected the request."
+
+
+class WebhookSignatureError(AppError):
+    """A webhook arrived with a missing or wrong signature."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "WEBHOOK_SIGNATURE_INVALID"
+    message = "Webhook signature verification failed."
+
+
+class WebhookPayloadError(AppError):
+    """A correctly signed webhook whose body we cannot read."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    code = "WEBHOOK_PAYLOAD_INVALID"
+    message = "The webhook payload could not be read."
+
+
 def _envelope(code: str, message: str) -> dict[str, dict[str, str]]:
     return {"error": {"code": code, "message": message}}
 

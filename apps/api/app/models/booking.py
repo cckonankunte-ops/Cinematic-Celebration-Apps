@@ -12,7 +12,7 @@ No payment columns live here (payments are a ledger). No add-on columns live her
 
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time
 
 from sqlalchemy import (
     BigInteger,
@@ -127,6 +127,18 @@ class Booking(Base, TimestampMixin):
         DateTime(timezone=True), nullable=True
     )
 
+    # How a customer booking is paid: 'manual' (UPI instructions, staff accept it
+    # after checking the money) or 'gateway' (paid online; accepted automatically
+    # on a confirmed payment). Admin-created bookings are 'manual'.
+    payment_mode: Mapped[str] = mapped_column(
+        String, nullable=False, default="manual", server_default=text("'manual'")
+    )
+    # Gateway bookings only: when the pending slot hold ends (the manual hold is
+    # created_at + PENDING_HOLD_MINUTES instead).
+    hold_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
     crm_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -144,6 +156,9 @@ class Booking(Base, TimestampMixin):
         ),
         Index("ix_bookings_created_at", "created_at"),
         CheckConstraint("kids >= 0", name="ck_bookings_kids_nonneg"),
+        CheckConstraint(
+            "payment_mode IN ('manual','gateway')", name="ck_bookings_payment_mode"
+        ),
         CheckConstraint("extra_minutes >= 0", name="ck_bookings_extra_minutes_nonneg"),
         CheckConstraint(
             "extra_time_price_paise >= 0", name="ck_bookings_extra_time_price_nonneg"

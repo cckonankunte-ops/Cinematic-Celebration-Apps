@@ -457,6 +457,18 @@
             "title": "Plan Id",
             "type": "integer"
           },
+          "replaces_token": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Token"
+          },
           "slot_id": {
             "anyOf": [
               {
@@ -1131,6 +1143,20 @@
         "title": "AvailableSlotsRequest",
         "type": "object"
       },
+      "BookingCancelResult": {
+        "description": "What happened when a customer gave up a held online booking.\n\noutcome: released | already_released | paid | in_progress | money_recorded |\nnot_online. Only the first two free the slot.",
+        "properties": {
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "BookingCancelResult",
+        "type": "object"
+      },
       "BookingCreate": {
         "description": "Public customer booking request (IDs + details only, no money).\n\nWindow source is slot_id (slot mode) OR start_time + duration_minutes (open\nmode); see PreviewBase for the structural rule. The location's booking_mode\ndecides which is required (service layer).",
         "properties": {
@@ -1280,6 +1306,18 @@
           "plan_id": {
             "title": "Plan Id",
             "type": "integer"
+          },
+          "replaces_token": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces Token"
           },
           "slot_id": {
             "anyOf": [
@@ -1764,6 +1802,11 @@
             ],
             "title": "Name On Cake"
           },
+          "needs_refund": {
+            "default": false,
+            "title": "Needs Refund",
+            "type": "boolean"
+          },
           "occasion_id": {
             "anyOf": [
               {
@@ -1778,6 +1821,11 @@
           "other_paise": {
             "title": "Other Paise",
             "type": "integer"
+          },
+          "payment_mode": {
+            "default": "manual",
+            "title": "Payment Mode",
+            "type": "string"
           },
           "payments": {
             "items": {
@@ -3639,9 +3687,64 @@
             "title": "Booking Token",
             "type": "string"
           },
+          "gateway_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gateway Mode"
+          },
+          "gateway_unavailable": {
+            "default": false,
+            "title": "Gateway Unavailable",
+            "type": "boolean"
+          },
+          "hold_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Expires At"
+          },
+          "online_amount_paise": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Online Amount Paise"
+          },
           "payment_instructions": {
             "title": "Payment Instructions",
             "type": "string"
+          },
+          "payment_mode": {
+            "default": "manual",
+            "title": "Payment Mode",
+            "type": "string"
+          },
+          "payment_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Session Id"
           }
         },
         "required": [
@@ -5161,6 +5264,11 @@
             "title": "Name",
             "type": "string"
           },
+          "online_payment": {
+            "default": false,
+            "title": "Online Payment",
+            "type": "boolean"
+          },
           "opens_at": {
             "anyOf": [
               {
@@ -5305,6 +5413,36 @@
           "duration_minutes"
         ],
         "title": "OpenAvailabilityRequest",
+        "type": "object"
+      },
+      "PaymentCheckout": {
+        "description": "What the customer page needs to open the gateway checkout.",
+        "properties": {
+          "amount_paise": {
+            "title": "Amount Paise",
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "gateway_mode": {
+            "title": "Gateway Mode",
+            "type": "string"
+          },
+          "payment_session_id": {
+            "title": "Payment Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_session_id",
+          "gateway_mode",
+          "amount_paise",
+          "expires_at"
+        ],
+        "title": "PaymentCheckout",
         "type": "object"
       },
       "PaymentCreate": {
@@ -5583,6 +5721,17 @@
               }
             ],
             "title": "Provider"
+          },
+          "provider_account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Account"
           },
           "provider_ref": {
             "anyOf": [
@@ -6454,6 +6603,11 @@
       "PublicBookingStatus": {
         "description": "Read-only booking status looked up by public token.",
         "properties": {
+          "advance_paise": {
+            "default": 0,
+            "title": "Advance Paise",
+            "type": "integer"
+          },
           "amount_due_paise": {
             "title": "Amount Due Paise",
             "type": "integer"
@@ -6471,6 +6625,28 @@
             "title": "Booking Name",
             "type": "string"
           },
+          "booking_reference": {
+            "default": "",
+            "title": "Booking Reference",
+            "type": "string"
+          },
+          "can_retry": {
+            "default": false,
+            "title": "Can Retry",
+            "type": "boolean"
+          },
+          "hold_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hold Expires At"
+          },
           "is_paid": {
             "title": "Is Paid",
             "type": "boolean"
@@ -6479,6 +6655,21 @@
             "default": 0,
             "title": "Kids",
             "type": "integer"
+          },
+          "payment_in_progress": {
+            "default": false,
+            "title": "Payment In Progress",
+            "type": "boolean"
+          },
+          "payment_mode": {
+            "default": "manual",
+            "title": "Payment Mode",
+            "type": "string"
+          },
+          "payment_state": {
+            "default": "none",
+            "title": "Payment State",
+            "type": "string"
           },
           "people": {
             "default": 0,
@@ -7883,6 +8074,19 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WebhookAck": {
+        "properties": {
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "WebhookAck",
         "type": "object"
       },
       "WebsiteLeadIn": {
@@ -12965,7 +13169,7 @@
     },
     "/api/v1/public/bookings/{public_token}": {
       "get": {
-        "description": "Read-only booking status lookup by public token (no external calls).",
+        "description": "Booking status by public token.\n\nWith ``refresh=true`` on a pending online booking, the payment gateway is asked\nfirst (used when the customer returns from checkout). Without it, no external\ncalls are made.",
         "operationId": "get_booking_status_api_v1_public_bookings__public_token__get",
         "parameters": [
           {
@@ -12975,6 +13179,16 @@
             "schema": {
               "title": "Public Token",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Refresh",
+              "type": "boolean"
             }
           }
         ],
@@ -13001,6 +13215,92 @@
           }
         },
         "summary": "Get Booking Status",
+        "tags": [
+          "public-bookings"
+        ]
+      }
+    },
+    "/api/v1/public/bookings/{public_token}/cancel": {
+      "post": {
+        "description": "Give up a held online booking so its slot is free again.\n\nOnly done when it is safe: unpaid, no payment under way, and the payment gateway\ncould be asked. Otherwise nothing changes and the outcome says why.",
+        "operationId": "cancel_booking_api_v1_public_bookings__public_token__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "public_token",
+            "required": true,
+            "schema": {
+              "title": "Public Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingCancelResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Booking",
+        "tags": [
+          "public-bookings"
+        ]
+      }
+    },
+    "/api/v1/public/bookings/{public_token}/pay": {
+      "post": {
+        "description": "Open (or resume) the online payment for a pending booking.",
+        "operationId": "pay_booking_api_v1_public_bookings__public_token__pay_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "public_token",
+            "required": true,
+            "schema": {
+              "title": "Public Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentCheckout"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pay Booking",
         "tags": [
           "public-bookings"
         ]
@@ -13740,6 +14040,58 @@
         "summary": "List Slots",
         "tags": [
           "public-catalog"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{provider}/{account}": {
+      "post": {
+        "description": "Receive one gateway webhook for the named payment account.",
+        "operationId": "receive_webhook_api_v1_webhooks__provider___account__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "account",
+            "required": true,
+            "schema": {
+              "title": "Account",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Receive Webhook",
+        "tags": [
+          "webhooks"
         ]
       }
     },

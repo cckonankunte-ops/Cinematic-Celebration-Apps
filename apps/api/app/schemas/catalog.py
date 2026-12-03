@@ -28,6 +28,8 @@ class LocationRead(BaseModel):
     allow_late_booking: bool = False
     # 'slot' (pick a configured slot) | 'open' (pick start+duration directly).
     booking_mode: str = "slot"
+    # True when this branch takes the advance online (set by the public router).
+    online_payment: bool = False
 
 
 class PlanRead(BaseModel):

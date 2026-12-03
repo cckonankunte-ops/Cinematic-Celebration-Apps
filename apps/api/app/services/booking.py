@@ -24,18 +24,21 @@ from app.core.errors import (
     AcceptRequiresAdvanceError,
     BookingDateInPastError,
     ForbiddenError,
+    GatewayRejectedError,
+    GatewayUnavailableError,
     ItemInvalidError,
     NotFoundError,
     SlotUnavailableError,
     ValidationFailedError,
 )
+from app.core.payment_config import MANUAL_ACCOUNT, get_payment_config
 from app.core.phone import normalize_indian_mobile
 from app.core.security import (
     EXTRA_TIME_ACCESS,
     CurrentUser,
     assert_location_access,
 )
-from app.integrations.payments import get_payment_provider
+from app.integrations.payments import OrderRequest, get_payment_provider
 from app.models.advance_rule import AdvanceRule
 from app.models.booking import Booking
 from app.models.booking_item import BookingItem
@@ -664,6 +667,12 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
         duration_minutes=duration_minutes,
         actor=ActorKind.PUBLIC,
     )
+    # A customer starting a new booking gives up the online hold they were paying
+    # for (when that is safe), so they can re-pick the same slot and never block two.
+    from app.services import payment_gateway as gateway_service  # lazy: avoids a cycle
+
+    if data.replaces_token:
+        gateway_service.release_for_replacement(db, data.replaces_token)
     _assert_no_overlap(
         db,
         location_id=data.location_id,
@@ -699,7 +708,19 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
     # Advance payable comes from the branch's threshold rules against the final
     # total (compute_booking_price), falling back to the plan's advance.
     advance_paise = price.advance_paise
+    manual_advance_paise = advance_paise
     final_reference = ""
+
+    # Online payment: a branch mapped to a gateway account takes the advance
+    # online (server-computed amount) and holds the slot for GATEWAY_HOLD_MINUTES.
+    account_key = get_payment_config().account_key_for_branch(location.slug)
+    use_gateway = (
+        not get_payment_config().get(account_key).is_manual and price.total_paise > 0
+    )
+    hold_expires_at: datetime | None = None
+    if use_gateway:
+        advance_paise = gateway_service.online_advance_paise(price.total_paise, advance_paise)
+        hold_expires_at = datetime.now(UTC) + timedelta(minutes=settings.GATEWAY_HOLD_MINUTES)
 
     for _ in range(_MAX_REFERENCE_ATTEMPTS):
         booking_reference = generate_reference(location, data.booking_date)
@@ -733,6 +754,8 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
             coupon_discount_paise=price.coupon_discount_paise,
             total_paise=price.total_paise,
             advance_paise=advance_paise,
+            payment_mode="gateway" if use_gateway else "manual",
+            hold_expires_at=hold_expires_at,
             status="pending",
         )
         db.add(booking)
@@ -761,6 +784,7 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
             # the booking). Re-runs on a reference-collision retry.
             leads_service.link_public_booking(db, booking, data.lead_token)
             final_reference = booking_reference
+            booking_id = booking.id
             db.commit()
             break
         except IntegrityError as exc:
@@ -774,12 +798,62 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
     else:  # pragma: no cover - exhausting 5 unique references is astronomically unlikely
         raise ItemInvalidError("Could not allocate a unique booking reference.")
 
-    instructions = get_payment_provider().create_order(final_reference, advance_paise)
+    if use_gateway:
+        try:
+            checkout = gateway_service.start_checkout(db, booking_id)
+        except (GatewayUnavailableError, GatewayRejectedError):
+            db.rollback()
+            _fall_back_to_manual(db, booking_id, manual_advance_paise)
+            advance_paise = manual_advance_paise
+            gateway_unavailable = True
+        else:
+            return CustomerBookingResult(
+                booking_token=public_token,
+                advance_paise=advance_paise,
+                payment_instructions="",
+                payment_mode="gateway",
+                payment_session_id=checkout.payment_session_id,
+                gateway_mode=checkout.mode,
+                online_amount_paise=checkout.amount_paise,
+                hold_expires_at=checkout.expires_at,
+            )
+    else:
+        gateway_unavailable = False
+
+    manual_order = get_payment_provider(MANUAL_ACCOUNT).create_order(
+        OrderRequest(
+            provider_order_id=f"{final_reference}-1",
+            booking_reference=final_reference,
+            amount_paise=advance_paise,
+        )
+    )
     return CustomerBookingResult(
         booking_token=public_token,
         advance_paise=advance_paise,
-        payment_instructions=instructions,
+        payment_instructions=manual_order.instructions or "",
+        gateway_unavailable=gateway_unavailable,
     )
+
+
+def _fall_back_to_manual(db: Session, booking_id: int, manual_advance_paise: int) -> None:
+    """The gateway could not start: keep the booking as a normal manual request.
+
+    The slot stays held (pending); the manual hold clock (PENDING_HOLD_MINUTES from
+    creation) takes over and staff accept it after seeing the UPI advance.
+    """
+    booking = db.get(Booking, booking_id)
+    if booking is None or booking.status != "pending":
+        return
+    booking.payment_mode = "manual"
+    booking.hold_expires_at = None
+    booking.advance_paise = manual_advance_paise
+    write_booking_event(
+        db,
+        booking.id,
+        "edited",
+        new_value={"payment_mode": "manual", "reason": "gateway unavailable"},
+    )
+    db.commit()
 
 
 def get_booking_by_token(db: Session, public_token: str) -> Booking:
@@ -1843,7 +1917,9 @@ def expire_pending_bookings(db: Session) -> int:
     bookings = list(
         db.execute(
             select(Booking).where(
-                Booking.status == "pending", Booking.created_at < cutoff
+                Booking.status == "pending",
+                Booking.payment_mode == "manual",
+                Booking.created_at < cutoff,
             )
         ).scalars()
     )

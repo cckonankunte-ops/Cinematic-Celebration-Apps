@@ -21,6 +21,7 @@ from app.core.errors import (
 )
 from app.core.security import CurrentUser, assert_location_access
 from app.models.booking import Booking
+from app.models.booking_event import BookingEvent
 from app.models.payment import Payment
 from app.schemas.payment import DerivedAmounts, PaymentCreate, PaymentRead
 from app.services.events import write_booking_event
@@ -34,6 +35,32 @@ def amount_paid_paise(db: Session, booking_id: int) -> int:
         )
     ).scalar_one()
     return int(total)
+
+
+def needs_refund(db: Session, booking: Booking, paid_paise: int) -> bool:
+    """True while online money sits on a booking that should not keep it.
+
+    The gateway service flags such a payment with a 'payment_needs_refund' event
+    (late payment on an expired/rejected booking, or a second payment). The flag
+    clears by itself once staff refund it and void the ledger entry: a booking
+    that is not accepted holds no money, an accepted one holds no more than its
+    advance.
+    """
+    if paid_paise <= 0:
+        return False
+    flagged = db.execute(
+        select(BookingEvent.id)
+        .where(
+            BookingEvent.booking_id == booking.id,
+            BookingEvent.event_type == "payment_needs_refund",
+        )
+        .limit(1)
+    ).first()
+    if flagged is None:
+        return False
+    if booking.status != "accepted":
+        return True
+    return paid_paise > booking.advance_paise
 
 
 def derive_amounts(total_paise: int, paid_paise: int) -> DerivedAmounts:
@@ -124,6 +151,7 @@ def to_payment_reads(payments: list[Payment]) -> list[PaymentRead]:
                 received_at=p.received_at,
                 recorded_by_user_id=p.recorded_by_user_id,
                 provider=p.provider,
+                provider_account=p.provider_account,
                 provider_ref=p.provider_ref,
                 note=p.note,
                 reverses_payment_id=p.reverses_payment_id,

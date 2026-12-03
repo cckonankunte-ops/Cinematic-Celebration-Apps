@@ -51,6 +51,7 @@ class PaymentRead(BaseModel):
     received_at: datetime
     recorded_by_user_id: int | None
     provider: str | None
+    provider_account: str | None = None  # which payment account took an online payment
     provider_ref: str | None
     note: str | None
     reverses_payment_id: int | None  # set on a Reversing_Entry -> original id

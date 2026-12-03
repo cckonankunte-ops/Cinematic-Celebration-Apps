@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BookingStatus from './BookingStatus';
 import { publicApi, type BookingStatus as Status } from '../../lib/api';
@@ -9,6 +9,7 @@ function setToken(token: string): void {
 }
 
 const sampleStatus: Status = {
+  booking_reference: 'CC-HUL-20251225-AB12',
   status: 'accepted',
   booking_name: 'Priya S',
   plan_title: 'Starlight Package',
@@ -20,6 +21,12 @@ const sampleStatus: Status = {
   amount_paid_paise: 50000,
   amount_due_paise: 400000,
   is_paid: false,
+  payment_mode: 'manual',
+  payment_state: 'none',
+  advance_paise: 50000,
+  hold_expires_at: null,
+  can_retry: false,
+  payment_in_progress: false,
 };
 
 describe('BookingStatus', () => {
@@ -50,5 +57,121 @@ describe('BookingStatus', () => {
     await waitFor(() =>
       expect(screen.getByText(/no booking token/i)).toBeInTheDocument(),
     );
+  });
+});
+
+describe('BookingStatus online payment', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  const online = (over: Partial<Status>): Status => ({
+    ...sampleStatus,
+    status: 'pending',
+    payment_mode: 'gateway',
+    payment_state: 'awaiting',
+    hold_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+    can_retry: true,
+    ...over,
+  });
+
+  it('offers to pay while the slot is held', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    render(<BookingStatus />);
+    expect(
+      await screen.findByRole('button', { name: /pay ₹500/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers to try again after a failed payment', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      online({ payment_state: 'failed' }),
+    );
+    render(<BookingStatus />);
+    expect(await screen.findByText(/did not go through/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+
+  it('shows confirming (and no pay button) while a payment is under way', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      online({ payment_in_progress: true }),
+    );
+    render(<BookingStatus />);
+    expect(await screen.findByText(/confirming your payment/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /pay/i })).not.toBeInTheDocument();
+  });
+
+  it('still offers to pay after the customer went Back without paying', async () => {
+    setToken('tok');
+    // The browser remembers a checkout was opened, but the gateway has no attempt.
+    window.localStorage.setItem('cc_pending_booking', 'tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    render(<BookingStatus />);
+    expect(await screen.findByRole('button', { name: /pay ₹500/i })).toBeInTheDocument();
+    expect(screen.queryByText(/confirming your payment/i)).not.toBeInTheDocument();
+  });
+
+  it('shows payment received for a paid booking', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      online({ status: 'accepted', payment_state: 'paid', can_retry: false }),
+    );
+    render(<BookingStatus />);
+    expect(await screen.findByText(/payment received/i)).toBeInTheDocument();
+    // States the booking is confirmed with its number; promises no email or message.
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent(/your booking is confirmed/i);
+    expect(notice).toHaveTextContent('CC-HUL-20251225-AB12');
+    expect(notice).not.toHaveTextContent(/email/i);
+  });
+
+  it('lets the customer give the slot up and shows it is released', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus')
+      .mockResolvedValueOnce(online({}))
+      .mockResolvedValue(online({ status: 'cancelled', can_retry: false }));
+    const cancel = vi
+      .spyOn(publicApi, 'cancelBooking')
+      .mockResolvedValue({ outcome: 'released' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BookingStatus />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /cancel and choose another slot/i }),
+    );
+
+    expect(await screen.findByText(/this booking has been cancelled/i)).toBeInTheDocument();
+    expect(cancel).toHaveBeenCalledWith('tok');
+    expect(screen.getByRole('link', { name: /make a new booking/i })).toHaveAttribute(
+      'href',
+      '/book',
+    );
+  });
+
+  it('explains why a booking cannot be cancelled and keeps the hold', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(online({}));
+    vi.spyOn(publicApi, 'cancelBooking').mockResolvedValue({ outcome: 'in_progress' });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<BookingStatus />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /cancel and choose another slot/i }),
+    );
+
+    expect(await screen.findByText(/being processed/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pay ₹500/i })).toBeInTheDocument();
+  });
+
+  it('shows nothing extra for a manual booking', async () => {
+    setToken('tok');
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(sampleStatus);
+    render(<BookingStatus />);
+    await screen.findByText('Booking status');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

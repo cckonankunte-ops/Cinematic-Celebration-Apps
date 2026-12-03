@@ -85,6 +85,23 @@ def reset_rate_limiter() -> Generator[None, None, None]:
     yield
 
 
+@pytest.fixture(autouse=True)
+def no_ambient_payment_accounts(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+    """Keep every test on the built-in manual account unless it opts in.
+
+    The payment configuration is read from ``.env`` and the environment, so a
+    developer who has gateway keys set (for example in a Codespace) would
+    otherwise turn customer bookings into online ones and break unrelated tests.
+    Tests that need a gateway account build their own configuration.
+    """
+    from app.core import payment_config
+
+    monkeypatch.setattr(payment_config, "_environment", lambda: {})
+    payment_config.get_payment_config.cache_clear()
+    yield
+    payment_config.get_payment_config.cache_clear()
+
+
 @pytest.fixture
 def client(db: Session) -> Generator[TestClient, None, None]:
     """FastAPI TestClient using the test DB session.

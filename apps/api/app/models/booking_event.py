@@ -28,6 +28,9 @@ BOOKING_EVENT_TYPES = (
     "payment_recorded",
     "payment_voided",
     "expired",
+    "cancelled",
+    "payment_failed",
+    "payment_needs_refund",
 )
 
 
@@ -51,7 +54,8 @@ class BookingEvent(Base):
     __table_args__ = (
         CheckConstraint(
             "event_type IN ('created','accepted','rejected','edited',"
-            "'payment_recorded','payment_voided','expired','cancelled')",
+            "'payment_recorded','payment_voided','expired','cancelled',"
+            "'payment_failed','payment_needs_refund')",
             name="ck_booking_events_type",
         ),
     )

@@ -15,7 +15,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     """Typed application settings.
 
-    Phase 1 has no payment gateway, so there are no PHONEPE_* / gateway variables.
+    Payment gateway accounts are read separately from the environment by
+    ``app.core.payment_config`` (variable names are dynamic: one block per
+    account), so they are not fields here.
     """
 
     model_config = SettingsConfigDict(
@@ -65,6 +67,24 @@ class Settings(BaseSettings):
 
     # --- Manual payment (Phase 1) ---
     MANUAL_UPI_VPA: str = "cinematic@upi"
+
+    # --- Online payments (payment gateway) ---
+    # Which gateway account each branch uses comes from PAYMENT_ACCOUNT_* and
+    # PAYMENT_BRANCH_ACCOUNTS (see app/core/payment_config.py); secrets live only
+    # in the environment. With nothing configured every branch stays on the
+    # built-in manual account (today's behaviour).
+    # Minutes a pending online booking holds its slot while the customer pays.
+    # Cashfree needs at least 5 minutes of order expiry.
+    GATEWAY_HOLD_MINUTES: int = Field(default=15, ge=5, le=120)
+    # Extra minutes after the hold for a payment already in flight to finish.
+    GATEWAY_GRACE_MINUTES: int = Field(default=10, ge=0, le=120)
+    # Smallest advance charged online, in paise (50000 = Rs 500).
+    ONLINE_ADVANCE_MIN_PAISE: int = Field(default=50000, ge=0)
+    # Public HTTPS addresses, needed once any gateway account is configured:
+    # the customer site (checkout return page) and this API (each order's
+    # webhook address). Validated at startup.
+    PUBLIC_SITE_URL: str = ""
+    PUBLIC_API_URL: str = ""
 
     # --- Email (transactional SMTP) ---
     SMTP_HOST: str = ""

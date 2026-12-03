@@ -120,6 +120,8 @@ export interface Location {
   map_url?: string | null;
   /** 'slot' (pick a configured slot) | 'open' (pick start + duration). */
   booking_mode?: 'slot' | 'open';
+  /** True when this branch takes the advance online. */
+  online_payment?: boolean;
 }
 
 /**
@@ -269,6 +271,11 @@ export interface BookingCreate {
   combos: ComboSelection[];
   /** Step 1 lead token (lead-crm R2.8); links the booking to its lead. */
   lead_token?: string;
+  /**
+   * Token of the booking this browser was paying for. Starting a new booking
+   * gives that hold up (when safe), so a customer never blocks two slots.
+   */
+  replaces_token?: string;
 }
 
 /** Landing attribution sent with leads (see `lib/landing.ts`). */
@@ -375,9 +382,42 @@ export interface BookingResult {
   booking_token: string;
   advance_paise: number;
   payment_instructions: string;
+  /** 'gateway' = pay online now; 'manual' = pay by UPI and staff confirm. */
+  payment_mode: 'manual' | 'gateway';
+  payment_session_id: string | null;
+  /** sandbox | production (what the checkout SDK needs). */
+  gateway_mode: string | null;
+  online_amount_paise: number | null;
+  hold_expires_at: string | null;
+  /** True when online payment was expected but could not start. */
+  gateway_unavailable: boolean;
+}
+
+/** What happened when a held online booking was given up. */
+export type CancelOutcome =
+  | 'released'
+  | 'already_released'
+  | 'paid'
+  | 'in_progress'
+  | 'money_recorded'
+  | 'not_online';
+
+/** POST /public/bookings/{token}/cancel */
+export interface CancelResult {
+  outcome: CancelOutcome;
+}
+
+/** POST /public/bookings/{token}/pay */
+export interface PaymentCheckout {
+  payment_session_id: string;
+  gateway_mode: string;
+  amount_paise: number;
+  expires_at: string;
 }
 
 export interface BookingStatus {
+  /** The booking number customers quote (for example CC-HUL-20261222-AB12). */
+  booking_reference: string;
   status: string;
   booking_name: string;
   plan_title: string;
@@ -391,6 +431,14 @@ export interface BookingStatus {
   amount_paid_paise: number;
   amount_due_paise: number;
   is_paid: boolean;
+  payment_mode: 'manual' | 'gateway';
+  /** none (manual) | awaiting | failed | paid */
+  payment_state: 'none' | 'awaiting' | 'failed' | 'paid';
+  advance_paise: number;
+  hold_expires_at: string | null;
+  can_retry: boolean;
+  /** A payment attempt is under way at the gateway (known after a refresh). */
+  payment_in_progress: boolean;
 }
 
 export interface ContactCreate {
@@ -469,8 +517,22 @@ export const publicApi = {
   previewBooking(body: PublicPreviewRequest): Promise<PriceBreakdownRead> {
     return api.post<PriceBreakdownRead>(`${PUBLIC}/bookings/preview`, body);
   },
-  getBookingStatus(token: string): Promise<BookingStatus> {
-    return api.get<BookingStatus>(`${PUBLIC}/bookings/${encodeURIComponent(token)}`);
+  /** `refresh` asks the payment gateway first (used after checkout). */
+  getBookingStatus(token: string, refresh = false): Promise<BookingStatus> {
+    const query = refresh ? '?refresh=true' : '';
+    return api.get<BookingStatus>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}${query}`,
+    );
+  },
+  cancelBooking(token: string): Promise<CancelResult> {
+    return api.post<CancelResult>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}/cancel`,
+    );
+  },
+  payBooking(token: string): Promise<PaymentCheckout> {
+    return api.post<PaymentCheckout>(
+      `${PUBLIC}/bookings/${encodeURIComponent(token)}/pay`,
+    );
   },
   submitContact(body: ContactCreate): Promise<ContactResult> {
     return api.post<ContactResult>(`${PUBLIC}/contact`, body);

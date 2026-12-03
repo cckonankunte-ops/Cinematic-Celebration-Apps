@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.payment_config import get_payment_config
 from app.schemas.catalog import (
     CakeRead,
     ComboRead,
@@ -20,7 +21,13 @@ router = APIRouter(prefix="/api/v1/public", tags=["public-catalog"])
 
 @router.get("/locations", response_model=list[LocationRead])
 def list_locations(db: Session = Depends(get_db)) -> list[LocationRead]:
-    return catalog.list_active_locations(db)
+    config = get_payment_config()
+    locations = catalog.list_active_locations(db)
+    for location in locations:
+        # Tells the booking page whether the advance is paid online for this branch.
+        account = config.get(config.account_key_for_branch(location.slug))
+        location.online_payment = not account.is_manual
+    return locations
 
 
 @router.get("/locations/{location_id}/plans", response_model=list[PlanRead])

@@ -149,6 +149,10 @@ def to_booking_read(db: Session, booking: Booking) -> BookingRead:
         amount_paid_paise=amounts.amount_paid_paise,
         amount_due_paise=amounts.amount_due_paise,
         is_paid=amounts.is_paid,
+        payment_mode=booking.payment_mode,
+        needs_refund=payments_service.needs_refund(
+            db, booking, amounts.amount_paid_paise
+        ),
         items=items,
         payments=payments,
         created_at=booking.created_at,

@@ -11,12 +11,15 @@ import {
 } from '../../lib/api';
 import { formatDate, formatRupees, todayIsoInIST } from '../../lib/formatters';
 import { getLeadToken, sendStep1Lead } from '../../lib/lead-capture';
+import { forgetPendingBooking, readPendingBooking } from '../../lib/pending-booking';
 import { isValidIndianMobile } from '../../lib/phone';
 import BookingSummary from './BookingSummary';
 import CakePicker from './CakePicker';
 import DecorByCategory from './DecorByCategory';
 import GuestCounter from './GuestCounter';
 import OccasionPicker from './OccasionPicker';
+import OnlinePayment from './OnlinePayment';
+import PendingPaymentNotice from './PendingPaymentNotice';
 import OpenSlotPicker from './OpenSlotPicker';
 import SlotPicker from './SlotPicker';
 import { emptyDraft, type BookingDraft, type Catalog } from './types';
@@ -390,7 +393,12 @@ export default function BookingWizard() {
         special_decor: draft.specialDecor,
         combos: draft.comboIds.map((id) => ({ id })),
         lead_token: getLeadToken() ?? undefined,
+        // Starting a new booking gives up the one still waiting for payment.
+        replaces_token: readPendingBooking() ?? undefined,
       });
+      if (res.payment_mode !== 'gateway') {
+        forgetPendingBooking();
+      }
       setResult(res);
     } catch (err) {
       const message =
@@ -410,6 +418,10 @@ export default function BookingWizard() {
     return <p className="text-gray-500">Loading…</p>;
   }
 
+  if (result && result.payment_mode === 'gateway') {
+    return <OnlinePayment result={result} />;
+  }
+
   if (result) {
     return (
       <div className="animate-pop rounded-3xl border border-festive-mint/40 bg-white p-8 text-center shadow-lg">
@@ -417,6 +429,12 @@ export default function BookingWizard() {
         <h2 className="mt-3 text-2xl font-extrabold text-gradient">
           Booking request received!
         </h2>
+        {result.gateway_unavailable ? (
+          <p className="mt-3 text-sm text-amber-800" role="status">
+            Online payment is not available right now, so please pay the advance
+            by UPI as shown below. Our team will confirm your booking.
+          </p>
+        ) : null}
         <p className="mt-3 text-gray-700">
           Advance to pay:{' '}
           <strong className="text-brand">{formatRupees(result.advance_paise)}</strong>
@@ -440,6 +458,7 @@ export default function BookingWizard() {
     );
   }
 
+  const onlinePayment = location.online_payment === true;
   const totalGuests = draft.adults + draft.kids;
   const withinCap = draft.plan ? totalGuests <= draft.plan.max_people_allowed : false;
 
@@ -462,6 +481,7 @@ export default function BookingWizard() {
 
   return (
     <div className="space-y-6">
+      <PendingPaymentNotice />
       {/* Step header + progress */}
       <div className="rounded-2xl bg-festive-hero px-5 py-4 text-white shadow-sm">
         <p className="text-sm text-white/90">
@@ -900,11 +920,23 @@ export default function BookingWizard() {
       {/* STEP 5 — Payment: terms + submit */}
       {step === 5 && (
         <section className="animate-fade-up space-y-4 rounded-2xl bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900">Confirm &amp; request</h2>
+          <h2 className="text-lg font-bold text-gray-900">
+            {onlinePayment ? 'Review & pay' : 'Review & request'}
+          </h2>
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-            This is a booking <strong>request</strong>. The total and advance
-            below are calculated by our team's system (server-authoritative). Pay
-            the advance to confirm; the balance is payable at the venue.
+            {onlinePayment ? (
+              <>
+                Pay the advance on the next screen to confirm your booking. Your
+                slot is held for a few minutes while you pay. The balance is
+                payable at the venue.
+              </>
+            ) : (
+              <>
+                Submit your request, then pay the advance by UPI as shown. Your
+                booking is confirmed once we receive it. The balance is payable
+                at the venue.
+              </>
+            )}
           </p>
 
           <dl className="space-y-1 text-sm">
@@ -1037,7 +1069,11 @@ export default function BookingWizard() {
                   disabled={submitting || !canSubmit}
                   className="flex-1 rounded-full bg-festive-hero px-7 py-2.5 sm:flex-none font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40"
                 >
-                  {submitting ? 'Submitting…' : 'Submit request'}
+                  {submitting
+                    ? 'Please wait…'
+                    : onlinePayment
+                      ? 'Pay advance'
+                      : 'Submit request'}
                 </button>
               )}
             </div>

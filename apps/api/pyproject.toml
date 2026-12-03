@@ -1,7 +1,7 @@
 [project]
 name = "cinematic-celebration-api"
 version = "0.1.0"
-description = "Cinematic Celebration booking platform API (Phase 1, no payment gateway)"
+description = "Cinematic Celebration booking platform API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.115.5",
@@ -18,6 +18,9 @@ dependencies = [
     "boto3==1.35.71",
     "structlog==24.4.0",
     "python-multipart==0.0.19",
+    # Calls the payment gateway (Cashfree). Already pinned for tests; now needed at
+    # runtime too, and avoids hand-writing HTTP with urllib.
+    "httpx==0.28.1",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +29,6 @@ dev = [
     "pytest-asyncio==0.24.0",
     "hypothesis==6.122.3",
     "testcontainers[postgres]==4.9.0",
-    "httpx==0.28.1",
     "ruff==0.8.3",
 ]
 

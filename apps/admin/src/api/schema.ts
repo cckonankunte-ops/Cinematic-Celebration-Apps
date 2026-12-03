@@ -1220,11 +1220,58 @@ export interface paths {
         };
         /**
          * Get Booking Status
-         * @description Read-only booking status lookup by public token (no external calls).
+         * @description Booking status by public token.
+         *
+         *     With ``refresh=true`` on a pending online booking, the payment gateway is asked
+         *     first (used when the customer returns from checkout). Without it, no external
+         *     calls are made.
          */
         get: operations["get_booking_status_api_v1_public_bookings__public_token__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/bookings/{public_token}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Booking
+         * @description Give up a held online booking so its slot is free again.
+         *
+         *     Only done when it is safe: unpaid, no payment under way, and the payment gateway
+         *     could be asked. Otherwise nothing changes and the outcome says why.
+         */
+        post: operations["cancel_booking_api_v1_public_bookings__public_token__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/bookings/{public_token}/pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pay Booking
+         * @description Open (or resume) the online payment for a pending booking.
+         */
+        post: operations["pay_booking_api_v1_public_bookings__public_token__pay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1559,6 +1606,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/{provider}/{account}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Webhook
+         * @description Receive one gateway webhook for the named payment account.
+         */
+        post: operations["receive_webhook_api_v1_webhooks__provider___account__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1743,6 +1810,8 @@ export interface components {
             phone: string;
             /** Plan Id */
             plan_id: number;
+            /** Replaces Token */
+            replaces_token?: string | null;
             /** Slot Id */
             slot_id?: number | null;
             /** Special Decor */
@@ -1973,6 +2042,17 @@ export interface components {
             location_id: number;
         };
         /**
+         * BookingCancelResult
+         * @description What happened when a customer gave up a held online booking.
+         *
+         *     outcome: released | already_released | paid | in_progress | money_recorded |
+         *     not_online. Only the first two free the slot.
+         */
+        BookingCancelResult: {
+            /** Outcome */
+            outcome: string;
+        };
+        /**
          * BookingCreate
          * @description Public customer booking request (IDs + details only, no money).
          *
@@ -2026,6 +2106,8 @@ export interface components {
             phone: string;
             /** Plan Id */
             plan_id: number;
+            /** Replaces Token */
+            replaces_token?: string | null;
             /** Slot Id */
             slot_id?: number | null;
             /** Special Decor */
@@ -2218,10 +2300,20 @@ export interface components {
             message: string | null;
             /** Name On Cake */
             name_on_cake: string | null;
+            /**
+             * Needs Refund
+             * @default false
+             */
+            needs_refund: boolean;
             /** Occasion Id */
             occasion_id: number | null;
             /** Other Paise */
             other_paise: number;
+            /**
+             * Payment Mode
+             * @default manual
+             */
+            payment_mode: string;
             /** Payments */
             payments: components["schemas"]["PaymentRead"][];
             /** People */
@@ -2822,8 +2914,26 @@ export interface components {
             advance_paise: number;
             /** Booking Token */
             booking_token: string;
+            /** Gateway Mode */
+            gateway_mode?: string | null;
+            /**
+             * Gateway Unavailable
+             * @default false
+             */
+            gateway_unavailable: boolean;
+            /** Hold Expires At */
+            hold_expires_at?: string | null;
+            /** Online Amount Paise */
+            online_amount_paise?: number | null;
             /** Payment Instructions */
             payment_instructions: string;
+            /**
+             * Payment Mode
+             * @default manual
+             */
+            payment_mode: string;
+            /** Payment Session Id */
+            payment_session_id?: string | null;
         };
         /** DashboardDayRow */
         DashboardDayRow: {
@@ -3324,6 +3434,11 @@ export interface components {
             map_url?: string | null;
             /** Name */
             name: string;
+            /**
+             * Online Payment
+             * @default false
+             */
+            online_payment: boolean;
             /** Opens At */
             opens_at?: string | null;
             /** Phone */
@@ -3381,6 +3496,23 @@ export interface components {
             duration_minutes: number;
             /** Location Id */
             location_id: number;
+        };
+        /**
+         * PaymentCheckout
+         * @description What the customer page needs to open the gateway checkout.
+         */
+        PaymentCheckout: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Gateway Mode */
+            gateway_mode: string;
+            /** Payment Session Id */
+            payment_session_id: string;
         };
         /** PaymentCreate */
         PaymentCreate: {
@@ -3479,6 +3611,8 @@ export interface components {
             note: string | null;
             /** Provider */
             provider: string | null;
+            /** Provider Account */
+            provider_account?: string | null;
             /** Provider Ref */
             provider_ref: string | null;
             /**
@@ -3791,6 +3925,11 @@ export interface components {
          * @description Read-only booking status looked up by public token.
          */
         PublicBookingStatus: {
+            /**
+             * Advance Paise
+             * @default 0
+             */
+            advance_paise: number;
             /** Amount Due Paise */
             amount_due_paise: number;
             /** Amount Paid Paise */
@@ -3802,6 +3941,18 @@ export interface components {
             booking_date: string;
             /** Booking Name */
             booking_name: string;
+            /**
+             * Booking Reference
+             * @default
+             */
+            booking_reference: string;
+            /**
+             * Can Retry
+             * @default false
+             */
+            can_retry: boolean;
+            /** Hold Expires At */
+            hold_expires_at?: string | null;
             /** Is Paid */
             is_paid: boolean;
             /**
@@ -3809,6 +3960,21 @@ export interface components {
              * @default 0
              */
             kids: number;
+            /**
+             * Payment In Progress
+             * @default false
+             */
+            payment_in_progress: boolean;
+            /**
+             * Payment Mode
+             * @default manual
+             */
+            payment_mode: string;
+            /**
+             * Payment State
+             * @default none
+             */
+            payment_state: string;
             /**
              * People
              * @default 0
@@ -4285,6 +4451,11 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WebhookAck */
+        WebhookAck: {
+            /** Outcome */
+            outcome: string;
         };
         /**
          * WebsiteLeadIn
@@ -7247,7 +7418,9 @@ export interface operations {
     };
     get_booking_status_api_v1_public_bookings__public_token__get: {
         parameters: {
-            query?: never;
+            query?: {
+                refresh?: boolean;
+            };
             header?: never;
             path: {
                 public_token: string;
@@ -7263,6 +7436,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicBookingStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_booking_api_v1_public_bookings__public_token__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingCancelResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pay_booking_api_v1_public_bookings__public_token__pay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                public_token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentCheckout"];
                 };
             };
             /** @description Validation Error */
@@ -7782,6 +8017,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlotRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_webhook_api_v1_webhooks__provider___account__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookAck"];
                 };
             };
             /** @description Validation Error */

@@ -13,6 +13,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,8 +44,11 @@ class Payment(Base):
     )
     # Where the money was received (see PAYMENT_CHANNELS); NULL for older rows.
     channel: Mapped[str | None] = mapped_column(String, nullable=True)
-    provider: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL in Phase 1
-    provider_ref: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL in Phase 1
+    provider: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL for manual
+    # The payment account (see app/core/payment_config.py) that took an online
+    # payment; NULL for manual payments.
+    provider_account: Mapped[str | None] = mapped_column(String, nullable=True)
+    provider_ref: Mapped[str | None] = mapped_column(String, nullable=True)  # NULL for manual
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     # NULL for a normal Payment_Entry; set to the original payment's id on a
     # negative-amount Reversing_Entry. RESTRICT prevents deleting a reversed
@@ -70,6 +74,17 @@ class Payment(Base):
         ),
         Index("ix_payments_reverses_payment_id", "reverses_payment_id"),
         Index("ix_payments_received_at", "received_at"),
+        # One ledger row per gateway payment: a repeated webhook for the same
+        # payment under the same account can never create a second row. Including
+        # the account means two accounts can never collide on an id.
+        Index(
+            "uq_payments_provider_ref",
+            "provider",
+            "provider_account",
+            "provider_ref",
+            unique=True,
+            postgresql_where=text("provider_ref IS NOT NULL"),
+        ),
         CheckConstraint(
             "channel IS NULL OR channel IN "
             "('cash','shop_qr','pos','advance_qr','cashfree','other')",

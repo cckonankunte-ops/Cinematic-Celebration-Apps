@@ -24,7 +24,8 @@ def write_booking_event(
     """Append one booking_events row within the current transaction.
 
     event_type must be one of: created, accepted, rejected, edited,
-    payment_recorded, payment_voided, expired.
+    payment_recorded, payment_voided, expired, cancelled, payment_failed,
+    payment_needs_refund (the database CHECK ck_booking_events_type enforces it).
     """
     event = BookingEvent(
         booking_id=booking_id,

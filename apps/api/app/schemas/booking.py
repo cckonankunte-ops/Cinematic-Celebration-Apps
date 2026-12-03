@@ -181,6 +181,9 @@ class BookingCreate(BaseModel):
     coupon_code: str | None = None
     # Lead CRM: token from wizard Step 1, links this request to its lead.
     lead_token: str | None = Field(default=None, max_length=64)
+    # Token of a booking this browser was paying for. Starting a new booking gives
+    # that hold up (when it is safe to), so a customer never blocks two slots.
+    replaces_token: str | None = Field(default=None, max_length=64)
 
     @field_validator("phone")
     @classmethod
@@ -210,11 +213,39 @@ class CustomerBookingResult(BaseModel):
     booking_token: str
     advance_paise: int
     payment_instructions: str
+    # Online payment (gateway bookings). payment_mode is 'manual' when the branch
+    # has no gateway or the gateway was unreachable (gateway_unavailable = True).
+    payment_mode: str = "manual"
+    payment_session_id: str | None = None
+    gateway_mode: str | None = None  # sandbox | production
+    online_amount_paise: int | None = None
+    hold_expires_at: datetime | None = None
+    gateway_unavailable: bool = False
+
+
+class BookingCancelResult(BaseModel):
+    """What happened when a customer gave up a held online booking.
+
+    outcome: released | already_released | paid | in_progress | money_recorded |
+    not_online. Only the first two free the slot.
+    """
+
+    outcome: str
+
+
+class PaymentCheckout(BaseModel):
+    """What the customer page needs to open the gateway checkout."""
+
+    payment_session_id: str
+    gateway_mode: str
+    amount_paise: int
+    expires_at: datetime
 
 
 class PublicBookingStatus(BaseModel):
     """Read-only booking status looked up by public token."""
 
+    booking_reference: str = ""
     status: str
     booking_name: str
     plan_title: str
@@ -226,6 +257,14 @@ class PublicBookingStatus(BaseModel):
     amount_paid_paise: int
     amount_due_paise: int  # may be negative = overpaid
     is_paid: bool
+    # Online payment state. payment_state: none (manual) | awaiting | failed | paid.
+    payment_mode: str = "manual"
+    payment_state: str = "none"
+    advance_paise: int = 0
+    hold_expires_at: datetime | None = None
+    can_retry: bool = False
+    # A payment attempt is under way at the gateway (only known after a refresh).
+    payment_in_progress: bool = False
 
 
 class ContactCreate(BaseModel):
@@ -411,6 +450,11 @@ class BookingRead(BaseModel):
     amount_paid_paise: int
     amount_due_paise: int  # may be negative = overpaid
     is_paid: bool
+    # 'manual' (staff confirm the money) or 'gateway' (paid online).
+    payment_mode: str = "manual"
+    # Money is on this booking but it should not keep it (late or extra online
+    # payment). Staff refund it in the gateway dashboard, then void the entry.
+    needs_refund: bool = False
     items: list[BookingItemRead]
     payments: list[PaymentRead]
     created_at: datetime
