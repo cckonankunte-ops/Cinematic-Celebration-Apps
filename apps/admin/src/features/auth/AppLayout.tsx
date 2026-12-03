@@ -100,6 +100,11 @@ export function AppLayout(): JSX.Element {
               Staff
             </NavLink>
           )}
+          {user?.role === 'admin' && (
+            <NavLink to="/settings/meta-ads" className={navClass}>
+              Meta Ads
+            </NavLink>
+          )}
           <div className="ml-auto flex items-center gap-3">
             <LocationSwitcher />
             <button

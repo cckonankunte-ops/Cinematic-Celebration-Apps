@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BookingStatus from './BookingStatus';
 import { publicApi, type BookingStatus as Status } from '../../lib/api';
+import { rememberPendingBooking, takePurchaseMarker } from '../../lib/pending-booking';
+import * as events from '../../lib/tracking/events';
 
 function setToken(token: string): void {
   // jsdom lets us override the search string used by the component.
@@ -173,5 +175,86 @@ describe('BookingStatus online payment', () => {
     render(<BookingStatus />);
     await screen.findByText('Booking status');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('BookingStatus Meta Purchase', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  const paid = (over: Partial<Status> = {}): Status => ({
+    ...sampleStatus,
+    status: 'accepted',
+    payment_mode: 'gateway',
+    payment_state: 'paid',
+    amount_paid_paise: 50000,
+    ...over,
+  });
+
+  it('reports the Purchase once, from the browser that paid', async () => {
+    setToken('tok');
+    rememberPendingBooking('tok');
+    const purchase = vi.spyOn(events, 'trackPurchase').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(paid());
+
+    const { unmount } = render(<BookingStatus />);
+    await screen.findByText(/payment received/i);
+    expect(purchase).toHaveBeenCalledTimes(1);
+    expect(purchase).toHaveBeenCalledWith('tok', 50000, 'Starlight Package');
+    unmount();
+
+    // Opening the same page again (refresh, bookmark) does not report it again.
+    render(<BookingStatus />);
+    await screen.findByText(/payment received/i);
+    expect(purchase).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a Purchase for someone who did not just pay here', async () => {
+    setToken('tok');
+    const purchase = vi.spyOn(events, 'trackPurchase').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(paid());
+
+    render(<BookingStatus />);
+    await screen.findByText(/payment received/i);
+
+    expect(purchase).not.toHaveBeenCalled();
+  });
+
+  it('does not report a Purchase before the payment is confirmed', async () => {
+    setToken('tok');
+    rememberPendingBooking('tok');
+    const purchase = vi.spyOn(events, 'trackPurchase').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      paid({
+        status: 'pending',
+        payment_state: 'awaiting',
+        amount_paid_paise: 0,
+        can_retry: true,
+        hold_expires_at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      }),
+    );
+
+    render(<BookingStatus />);
+    await screen.findByRole('button', { name: /pay ₹500/i });
+
+    expect(purchase).not.toHaveBeenCalled();
+    // The marker is kept, so the Purchase can still be reported once it is paid.
+    expect(takePurchaseMarker('tok')).toBe(true);
+  });
+
+  it('does not report a Purchase for a manual booking', async () => {
+    setToken('tok');
+    rememberPendingBooking('tok');
+    const purchase = vi.spyOn(events, 'trackPurchase').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'getBookingStatus').mockResolvedValue(
+      paid({ payment_mode: 'manual', payment_state: 'none' }),
+    );
+
+    render(<BookingStatus />);
+    await screen.findByText('Booking status');
+
+    expect(purchase).not.toHaveBeenCalled();
   });
 });

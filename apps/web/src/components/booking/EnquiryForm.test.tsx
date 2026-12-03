@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, publicApi, type Location } from '../../lib/api';
+import * as events from '../../lib/tracking/events';
 import ContactForm from './ContactForm';
 import QuickEnquiry from './QuickEnquiry';
 
@@ -154,5 +155,59 @@ describe('ContactForm', () => {
     fill(/^Email/, '');
     fireEvent.click(screen.getByRole('button', { name: /send message/i }));
     await waitFor(() => expect(spy).toHaveBeenCalled());
+  });
+});
+
+describe('QuickEnquiry Meta tracking', () => {
+  function fillValid() {
+    fill(/^Name/, 'Asha');
+    fill(/^Phone/, '98765 43210');
+    fill(/^Branch/, '2');
+  }
+
+  it('reports one Lead when an enquiry is saved, with no personal details', async () => {
+    const lead = vi.spyOn(events, 'trackLead').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'submitEnquiry').mockResolvedValue({ message: 'Thanks!' });
+    render(<QuickEnquiry />);
+    await ready();
+
+    fillValid();
+    fireEvent.click(screen.getByRole('button', { name: /call back/i }));
+
+    await waitFor(() => expect(lead).toHaveBeenCalledTimes(1));
+    expect(lead.mock.calls[0][0]).toMatch(/^enquiry-/);
+    expect(JSON.stringify(lead.mock.calls)).not.toMatch(/Asha|98765/);
+  });
+
+  it('reports no Lead when the enquiry fails', async () => {
+    const lead = vi.spyOn(events, 'trackLead').mockResolvedValue(true);
+    vi.spyOn(publicApi, 'submitEnquiry').mockRejectedValue(
+      new ApiError('VALIDATION_ERROR', 'bad', 422),
+    );
+    render(<QuickEnquiry />);
+    await ready();
+
+    fillValid();
+    fireEvent.click(screen.getByRole('button', { name: /call back/i }));
+
+    await screen.findByText(/check your details/i);
+    expect(lead).not.toHaveBeenCalled();
+  });
+
+  it('reports no Lead for a bot that filled the hidden field', async () => {
+    const lead = vi.spyOn(events, 'trackLead').mockResolvedValue(true);
+    const spy = vi.spyOn(publicApi, 'submitEnquiry').mockResolvedValue({ message: 'Thanks!' });
+    const { container } = render(<QuickEnquiry />);
+    await ready();
+
+    fillValid();
+    fireEvent.change(container.querySelector('input[name="website"]') as Element, {
+      target: { value: 'http://spam.example' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /call back/i }));
+
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await screen.findByRole('status');
+    expect(lead).not.toHaveBeenCalled();
   });
 });

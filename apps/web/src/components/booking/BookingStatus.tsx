@@ -9,7 +9,9 @@ import { formatDate, formatRupees } from '../../lib/formatters';
 import {
   forgetPendingBooking,
   rememberPendingBooking,
+  takePurchaseMarker,
 } from '../../lib/pending-booking';
+import { trackPurchase } from '../../lib/tracking/events';
 import {
   cancelRefusal,
   formatCountdown,
@@ -104,6 +106,21 @@ export default function BookingStatus() {
   useEffect(() => {
     if (token !== null && status !== null && status.status !== 'pending') {
       forgetPendingBooking();
+    }
+  }, [token, status]);
+
+  // Tell Meta once that the advance was paid, from the browser that paid it.
+  useEffect(() => {
+    if (token === null || status === null) {
+      return;
+    }
+    const paidOnline =
+      status.payment_mode === 'gateway' &&
+      status.status === 'accepted' &&
+      status.payment_state === 'paid' &&
+      status.amount_paid_paise > 0;
+    if (paidOnline && takePurchaseMarker(token)) {
+      void trackPurchase(token, status.amount_paid_paise, status.plan_title);
     }
   }, [token, status]);
 

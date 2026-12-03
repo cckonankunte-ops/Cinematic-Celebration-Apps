@@ -23,6 +23,7 @@ from app.routers.admin import bookings as admin_bookings
 from app.routers.admin import catalog as admin_catalog
 from app.routers.admin import coupons as admin_coupons
 from app.routers.admin import leads as admin_leads
+from app.routers.admin import meta_tracking as admin_meta_tracking
 from app.routers.admin import payments as admin_payments
 from app.routers.admin import sheets as admin_sheets
 from app.routers.admin import users as admin_users
@@ -30,6 +31,7 @@ from app.routers.public import bookings as public_bookings
 from app.routers.public import contact as public_contact
 from app.routers.public import leads as public_leads
 from app.routers.public import locations as public_locations
+from app.routers.public import meta_tracking as public_meta_tracking
 from app.routers.public import plans as public_plans
 from app.routers.webhooks import gateway as webhooks_gateway
 
@@ -119,6 +121,8 @@ def create_app() -> FastAPI:
     app.include_router(public_bookings.router)
     app.include_router(public_contact.router)
     app.include_router(public_leads.router)
+    app.include_router(public_meta_tracking.router)
+    app.include_router(admin_meta_tracking.router)
     app.include_router(webhooks_gateway.router)
     app.include_router(admin_catalog.router)
     app.include_router(admin_users.router)

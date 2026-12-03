@@ -13,6 +13,7 @@ import { formatDate, formatRupees, todayIsoInIST } from '../../lib/formatters';
 import { getLeadToken, sendStep1Lead } from '../../lib/lead-capture';
 import { forgetPendingBooking, readPendingBooking } from '../../lib/pending-booking';
 import { isValidIndianMobile } from '../../lib/phone';
+import { trackLead, trackViewContent } from '../../lib/tracking/events';
 import BookingSummary from './BookingSummary';
 import CakePicker from './CakePicker';
 import DecorByCategory from './DecorByCategory';
@@ -96,6 +97,7 @@ export default function BookingWizard() {
         const preselected = plans.find((p) => p.id === preselectPlanId);
         if (preselected) {
           setDraft((d) => ({ ...d, plan: preselected }));
+          void trackViewContent(preselected.id, preselected.title);
         }
       }
     });
@@ -143,7 +145,11 @@ export default function BookingWizard() {
 
   const isOpenMode = location?.booking_mode === 'open';
 
-  const selectPlan = (plan: Plan) =>
+  const selectPlan = (plan: Plan) => {
+    void trackViewContent(plan.id, plan.title);
+    selectPlanDraft(plan);
+  };
+  const selectPlanDraft = (plan: Plan) =>
     patch({ plan, slotId: null, startTime: null, durationMinutes: null });
 
   // The chosen slot (slot mode), so Step 1 lead capture can send its time.
@@ -356,6 +362,13 @@ export default function BookingWizard() {
       startTime: isOpenMode ? draft.startTime : slot?.start_time ?? null,
       durationMinutes: isOpenMode ? draft.durationMinutes : slot?.duration_minutes ?? null,
       guests: draft.adults + draft.kids,
+    }).then(() => {
+      // The visitor gave a valid phone, so they are a lead. One Lead per person:
+      // the same id is used again if they go on to submit a booking request.
+      const leadToken = getLeadToken();
+      if (leadToken) {
+        void trackLead(leadToken, draft.plan?.title);
+      }
     });
   }
 
@@ -399,6 +412,9 @@ export default function BookingWizard() {
       if (res.payment_mode !== 'gateway') {
         forgetPendingBooking();
       }
+      // A saved booking request is a Lead too. Same id as the Step 1 lead when
+      // there is one, so Meta counts the person once.
+      void trackLead(getLeadToken() ?? res.booking_token, draft.plan.title);
       setResult(res);
     } catch (err) {
       const message =
