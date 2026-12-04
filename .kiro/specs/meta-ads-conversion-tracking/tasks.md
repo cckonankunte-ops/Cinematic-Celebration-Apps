@@ -45,15 +45,11 @@ those differ, this file wins. Branch for part 1: `feat/meta-pixel`.
         with Meta Pixel Helper and Test events, verify the domain, set up the ad
 - [ ] 6. Deploy: migration `0029` (backup first), then merge; Cloudflare Pages rebuilds
 
-## Part 2: server events (Conversions API), not started
+## Part 2: server events (Conversions API), in review
 
-- [ ] Encrypted access token (`APP_ENCRYPTION_KEY`), dataset ID, test event code
-- [ ] Outbox table `meta_events`, emitter hooks (Lead on booking request,
-      BookingConfirmed on accept, Purchase on each positive payment incl. Cashfree),
-      delivery job with retries and cron, test-connection
-- [ ] Store `_fbp`, `_fbc`, IP and User-Agent with the booking; same event ids as the
-      browser so Meta ignores duplicates
-- [ ] Tests per requirement 22 (idempotency, concurrency, money, access)
+Specified in `part2-requirements.md` and `part2-design.md` (Lead and Purchase only,
+token in `.env`, server-owned Lead ids, outbox plus cron). Implementation tasks are
+added here once the review is agreed.
 
 ## Part 3: monitoring, not started
 
