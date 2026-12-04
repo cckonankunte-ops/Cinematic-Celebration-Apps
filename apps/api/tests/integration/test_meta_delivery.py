@@ -83,7 +83,8 @@ def fresh(db: Session, row: MetaEvent) -> MetaEvent:
 # --- backoff ---------------------------------------------------------------------------
 def test_backoff_starts_at_a_minute_doubles_and_caps_at_six_hours() -> None:
     assert [backoff_seconds(n) for n in (1, 2, 3, 4)] == [60, 120, 240, 480]
-    assert backoff_seconds(9) == 6 * 60 * 60
+    assert backoff_seconds(9) == 60 * 2**8  # still under the cap
+    assert backoff_seconds(10) == 6 * 60 * 60
     assert backoff_seconds(1000) == 6 * 60 * 60
 
 
