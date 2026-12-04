@@ -274,12 +274,20 @@ succeeds. The client IP comes from `request.client.host` and the user agent from
 `lead_event_id` is a deliberate small exception to lead-crm's rule that public lead
 responses carry no lead data. It is a random id with no personal data in it.
 
-**Check during build (IP):** uvicorn runs with `--forwarded-allow-ips "*"`. This is
-safe only because the API port is not published (only Caddy reaches it) and Caddy
-sets the forwarding header itself. If `api.cinematiccelebration.in` is behind
-Cloudflare's proxy, the address Caddy sees is Cloudflare's. Then Caddy must take the
-visitor IP from Cloudflare's header for trusted Cloudflare ranges only. The build
-task confirms which case applies before the IP is used.
+**Visitor IP (checked 4 Dec 2026):** `api.cinematiccelebration.in` is DNS only (grey
+cloud, Cloudflare proxy off), so visitors connect directly to Caddy on the droplet
+(142.93.208.192). Caddy's documentation says its proxy ignores any incoming
+`X-Forwarded-*` values unless the sender is in `trusted_proxies` (to prevent
+spoofing), and sets `X-Forwarded-For` from the real connection. Our Caddyfile sets no
+`trusted_proxies`. The API port is not published (only Caddy reaches it), so
+uvicorn's `--forwarded-allow-ips "*"` reads only Caddy's value. Result:
+`request.client.host` is the real visitor IP and cannot be faked by the visitor. No
+change is needed, and `CF-Connecting-IP` is never read.
+
+If the `api` record is ever switched to proxied (orange cloud), this must be revisited
+before sending IPs: Caddy would then see Cloudflare's addresses and need
+`trusted_proxies` limited to Cloudflare's published ranges. `docs/META_TRACKING.md`
+records this.
 
 ## 9. Customer site
 
