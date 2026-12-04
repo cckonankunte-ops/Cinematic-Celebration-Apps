@@ -13,18 +13,21 @@ Business rules:
 
 from __future__ import annotations
 
+import json
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.config import settings as app_settings
 from app.core.errors import ValidationFailedError
 from app.core.logging import get_logger
+from app.integrations import meta_capi
 from app.models.booking import Booking
 from app.models.lead import Lead
 from app.models.meta_event import MetaContext, MetaEvent
@@ -32,6 +35,8 @@ from app.models.meta_settings import MetaSettings
 from app.models.payment import Payment
 from app.models.plan import Plan
 from app.schemas.meta_tracking import (
+    MetaConnectionResult,
+    MetaEventSummary,
     MetaIn,
     MetaPublicConfig,
     MetaSettingsRead,
@@ -42,6 +47,7 @@ from app.services.meta_payload import (
     EVENT_PURCHASE,
     PayloadInput,
     build_event,
+    safe_text,
     strip_query,
 )
 
@@ -411,3 +417,94 @@ def track_purchase(db: Session, booking: Booking, payment: Payment) -> None:
                 booking_id=booking.id,
                 payment_id=payment.id,
             )
+
+
+# --- admin: test connection and 7-day summary ---------------------------------------
+SUMMARY_WINDOW = timedelta(days=7)
+_MESSAGE_MAX = 300
+
+
+def _meta_error_message(body: str) -> str | None:
+    """Meta's ``error.message`` from a JSON body, made safe; None if absent."""
+    try:
+        data = json.loads(body)
+    except (ValueError, TypeError):
+        return None
+    error = data.get("error") if isinstance(data, dict) else None
+    message = error.get("message") if isinstance(error, dict) else None
+    if not isinstance(message, str):
+        return None
+    return safe_text(message, secrets=[app_settings.META_CAPI_ACCESS_TOKEN or ""])
+
+
+def check_connection(db: Session) -> MetaConnectionResult:
+    """Check the token against Meta without sending any customer event (R6.5).
+
+    Reads the dataset's id and name. The message is short safe text: never the
+    token, and Meta's error text goes through ``safe_text``.
+    """
+    if not token_configured():
+        return MetaConnectionResult(
+            ok=False, message="No access token on the server. Add it to .env first."
+        )
+    row = _row(db)
+    pixel_id = row.pixel_id if row is not None else None
+    if not pixel_id:
+        return MetaConnectionResult(ok=False, message="Save the Pixel ID first.")
+    try:
+        result = meta_capi.get_meta_client().check_connection(pixel_id=pixel_id)
+    except ValueError as exc:  # a bad Graph API version or Pixel ID
+        return MetaConnectionResult(ok=False, message=str(exc))
+    except Exception as exc:  # noqa: BLE001 - the admin gets a result, never a 500
+        log.error("meta_test_connection_failed", error=type(exc).__name__)
+        return MetaConnectionResult(ok=False, message="Could not reach Meta. Try again.")
+
+    if result.http_status is None:
+        return MetaConnectionResult(
+            ok=False, message="Could not reach Meta. Try again in a minute."
+        )
+    if result.outcome == "sent":
+        try:
+            data = json.loads(result.body)
+        except ValueError:
+            data = {}
+        name = data.get("name") if isinstance(data, dict) else None
+        if isinstance(data, dict) and str(data.get("id", "")) == pixel_id:
+            label = safe_text(name) if isinstance(name, str) and name else pixel_id
+            message = f"Connected to {label}."
+            return MetaConnectionResult(ok=True, message=message[:_MESSAGE_MAX])
+        return MetaConnectionResult(
+            ok=False, message="Meta answered, but not for this Pixel ID. Check the ID."
+        )
+    detail = _meta_error_message(result.body)
+    message = f"Meta refused the request (HTTP {result.http_status})"
+    message = f"{message}: {detail}" if detail else f"{message}."
+    return MetaConnectionResult(ok=False, message=message[:_MESSAGE_MAX])
+
+
+def event_summary(db: Session, *, now: datetime | None = None) -> MetaEventSummary:
+    """Server events queued in the last 7 days, by status.
+
+    ``last_failed_at`` is when the latest failed event was queued (rows keep no
+    separate failure time).
+    """
+    since = (now or datetime.now(UTC)) - SUMMARY_WINDOW
+    recent = MetaEvent.created_at >= since
+    counts = dict(
+        db.execute(
+            select(MetaEvent.status, func.count()).where(recent).group_by(MetaEvent.status)
+        ).all()
+    )
+    last_sent_at = db.execute(
+        select(func.max(MetaEvent.sent_at)).where(recent, MetaEvent.status == "sent")
+    ).scalar_one()
+    last_failed_at = db.execute(
+        select(func.max(MetaEvent.created_at)).where(recent, MetaEvent.status == "failed")
+    ).scalar_one()
+    return MetaEventSummary(
+        sent=counts.get("sent", 0),
+        waiting=counts.get("pending", 0) + counts.get("sending", 0),
+        failed=counts.get("failed", 0),
+        last_sent_at=last_sent_at,
+        last_failed_at=last_failed_at,
+    )
