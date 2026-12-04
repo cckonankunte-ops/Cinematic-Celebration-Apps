@@ -5340,6 +5340,101 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MetaPublicConfig": {
+        "description": "The only tracking facts the public site is told.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixel Id"
+          }
+        },
+        "required": [
+          "enabled",
+          "pixel_id"
+        ],
+        "title": "MetaPublicConfig",
+        "type": "object"
+      },
+      "MetaSettingsRead": {
+        "description": "What the admin screen shows. Nothing here is secret.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "pixel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixel Id"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "required": [
+          "enabled",
+          "pixel_id",
+          "updated_at"
+        ],
+        "title": "MetaSettingsRead",
+        "type": "object"
+      },
+      "MetaSettingsUpdate": {
+        "description": "Partial update: omit a field to leave it as it is.",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "pixel_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pixel Id"
+          }
+        },
+        "title": "MetaSettingsUpdate",
+        "type": "object"
+      },
       "OccasionRead": {
         "properties": {
           "id": {
@@ -11705,6 +11800,66 @@
         ]
       }
     },
+    "/api/v1/admin/meta-tracking/settings": {
+      "get": {
+        "operationId": "get_settings_api_v1_admin_meta_tracking_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Settings",
+        "tags": [
+          "admin-meta-tracking"
+        ]
+      },
+      "patch": {
+        "operationId": "update_settings_api_v1_admin_meta_tracking_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetaSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaSettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Settings",
+        "tags": [
+          "admin-meta-tracking"
+        ]
+      }
+    },
     "/api/v1/admin/payments/{payment_id}/void": {
       "post": {
         "operationId": "void_payment_api_v1_admin_payments__payment_id__void_post",
@@ -13719,6 +13874,27 @@
         "summary": "List Special Decor",
         "tags": [
           "public-catalog"
+        ]
+      }
+    },
+    "/api/v1/public/meta-tracking/config": {
+      "get": {
+        "operationId": "get_config_api_v1_public_meta_tracking_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaPublicConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Config",
+        "tags": [
+          "public-meta-tracking"
         ]
       }
     },
