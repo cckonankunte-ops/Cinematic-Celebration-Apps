@@ -214,6 +214,7 @@ const image = ogImage ?? new URL('/og-default.png', Astro.site).toString();
       import { publicApi, type Location } from '../lib/api';
       import { getOrCreateEnquiryCode } from '../lib/enquiry-code';
       import { captureLanding } from '../lib/landing';
+      import { initMetaPixel } from '../lib/tracking/meta-pixel';
       import { buildWhatsappLink, registerEnquiryCode } from '../lib/whatsapp';
 
       try {
@@ -221,6 +222,10 @@ const image = ogImage ?? new URL('/og-default.png', Astro.site).toString();
       } catch {
         // Attribution is best-effort; never break the page.
       }
+
+      // Meta ads pixel: loads only when the admin has switched tracking on, and
+      // never affects the page if anything goes wrong.
+      void initMetaPixel();
 
       const toggle = document.getElementById('wa-toggle');
       const panel = document.getElementById('wa-panel');

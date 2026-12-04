@@ -13,6 +13,7 @@ import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { CatalogPage } from '@/features/catalog/CatalogPage';
 import { CouponsPage } from '@/features/coupons/CouponsPage';
 import { UsersPage } from '@/features/users/UsersPage';
+import { MetaTrackingPage } from '@/features/meta/MetaTrackingPage';
 import { LeadsPage } from '@/features/leads/LeadsPage';
 import { QuickAddLeadPage } from '@/features/leads/QuickAddLeadPage';
 import { LeadDetailPage } from '@/features/leads/LeadDetailPage';
@@ -111,6 +112,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute requiredRole="admin">
             <UsersPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: 'settings/meta-ads',
+        element: (
+          <ProtectedRoute requiredRole="admin">
+            <MetaTrackingPage />
           </ProtectedRoute>
         ),
       },

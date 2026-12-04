@@ -16,6 +16,7 @@ from app.models.coupon_redemption import CouponRedemption
 from app.models.lead import EnquiryCode, Lead, LeadActivity
 from app.models.location import Location
 from app.models.location_disallowed_time import LocationDisallowedTime
+from app.models.meta_settings import MetaSettings
 from app.models.occasion import Occasion
 from app.models.payment import Payment
 from app.models.payment_order import PaymentOrder, PaymentWebhookEvent
@@ -41,6 +42,7 @@ __all__ = [
     "LeadActivity",
     "Location",
     "LocationDisallowedTime",
+    "MetaSettings",
     "Occasion",
     "Payment",
     "PaymentOrder",

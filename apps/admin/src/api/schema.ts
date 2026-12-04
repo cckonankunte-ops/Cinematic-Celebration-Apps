@@ -814,6 +814,24 @@ export interface paths {
         patch: operations["set_late_booking_api_v1_admin_locations__location_id__late_booking_patch"];
         trace?: never;
     };
+    "/api/v1/admin/meta-tracking/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Settings */
+        get: operations["get_settings_api_v1_admin_meta_tracking_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings */
+        patch: operations["update_settings_api_v1_admin_meta_tracking_settings_patch"];
+        trace?: never;
+    };
     "/api/v1/admin/payments/{payment_id}/void": {
         parameters: {
             query?: never;
@@ -1452,6 +1470,23 @@ export interface paths {
         };
         /** List Special Decor */
         get: operations["list_special_decor_api_v1_public_locations__location_id__special_decor_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/meta-tracking/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Config */
+        get: operations["get_config_api_v1_public_meta_tracking_config_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3454,6 +3489,38 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /**
+         * MetaPublicConfig
+         * @description The only tracking facts the public site is told.
+         */
+        MetaPublicConfig: {
+            /** Enabled */
+            enabled: boolean;
+            /** Pixel Id */
+            pixel_id: string | null;
+        };
+        /**
+         * MetaSettingsRead
+         * @description What the admin screen shows. Nothing here is secret.
+         */
+        MetaSettingsRead: {
+            /** Enabled */
+            enabled: boolean;
+            /** Pixel Id */
+            pixel_id: string | null;
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * MetaSettingsUpdate
+         * @description Partial update: omit a field to leave it as it is.
+         */
+        MetaSettingsUpdate: {
+            /** Enabled */
+            enabled?: boolean | null;
+            /** Pixel Id */
+            pixel_id?: string | null;
         };
         /** OccasionRead */
         OccasionRead: {
@@ -6348,6 +6415,59 @@ export interface operations {
             };
         };
     };
+    get_settings_api_v1_admin_meta_tracking_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaSettingsRead"];
+                };
+            };
+        };
+    };
+    update_settings_api_v1_admin_meta_tracking_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetaSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaSettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     void_payment_api_v1_admin_payments__payment_id__void_post: {
         parameters: {
             query?: never;
@@ -7812,6 +7932,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_config_api_v1_public_meta_tracking_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaPublicConfig"];
                 };
             };
         };

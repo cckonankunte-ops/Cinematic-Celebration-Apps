@@ -3,6 +3,7 @@ import { ApiError, publicApi, type EnquiryIn, type Location } from '../../lib/ap
 import { todayIsoInIST } from '../../lib/formatters';
 import { readLanding } from '../../lib/landing';
 import { isValidIndianMobile, telHref } from '../../lib/phone';
+import { randomId, trackLead } from '../../lib/tracking/events';
 
 /**
  * Shared enquiry form (lead-crm R3): the homepage quick enquiry and the
@@ -98,6 +99,10 @@ export default function EnquiryForm({
         attribution: readLanding(),
       });
       const branch = locations.find((l) => String(l.id) === locationId) ?? null;
+      // A real person asked us to call. A filled honeypot is a bot: no Lead.
+      if (!website) {
+        void trackLead(`enquiry-${randomId()}`);
+      }
       setDone({ message: res.message, branch });
     } catch (err) {
       // Keep every value so the visitor can fix and resend (R3.6).
