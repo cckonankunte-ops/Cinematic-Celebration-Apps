@@ -57,6 +57,7 @@ from app.models.location import Location
 from app.models.payment import Payment
 from app.models.payment_order import PaymentOrder, PaymentWebhookEvent
 from app.services import leads as leads_service
+from app.services import meta_tracking
 from app.services import payments as payments_service
 from app.services.booking import _assert_no_overlap
 from app.services.events import write_booking_event
@@ -245,10 +246,14 @@ def confirm_paid(
     paid_after = paid_before + payment.amount_paise
     enough = paid_after >= booking.advance_paise
 
+    # Meta ads: the booking's one Purchase, only for money this booking keeps
+    # (never for a payment flagged for refund). A no-op if it already has one.
     if booking.status == "pending":
         if enough:
             _accept(db, booking, via=via, reinstated=False)
+            meta_tracking.track_purchase(db, booking, row)
             return ConfirmOutcome("accepted")
+        meta_tracking.track_purchase(db, booking, row)
         return ConfirmOutcome("underpaid")
 
     if booking.status == "accepted":
@@ -256,6 +261,7 @@ def confirm_paid(
             # The advance was already covered, so this is a second payment.
             _flag_for_refund(db, booking, payment, "advance already paid")
             return ConfirmOutcome("needs_refund")
+        meta_tracking.track_purchase(db, booking, row)
         return ConfirmOutcome("recorded")
 
     if booking.status == "expired" and enough and _try_reinstate(db, booking):
@@ -268,6 +274,7 @@ def confirm_paid(
             new_value={"status": "accepted", "via": via, "reinstated": True},
         )
         leads_service.on_booking_status_changed(db, booking, "accepted")
+        meta_tracking.track_purchase(db, booking, row)
         return ConfirmOutcome("reinstated")
 
     _flag_for_refund(db, booking, payment, f"booking is {booking.status} and cannot be accepted")

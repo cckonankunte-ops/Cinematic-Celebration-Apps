@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     PUBLIC_SITE_URL: str = ""
     PUBLIC_API_URL: str = ""
 
+    # --- Meta ads server events (Conversions API) ---
+    # The access token is a secret and lives only here (never in the database,
+    # an API response or a log). Empty means server events stay off.
+    META_CAPI_ACCESS_TOKEN: str = Field(default="", repr=False)
+    META_GRAPH_API_VERSION: str = Field(default="v27.0", pattern=r"^v\d+\.\d+$")
+    META_BATCH_SIZE: int = Field(default=20, ge=1, le=100)
+    META_MAX_ATTEMPTS: int = Field(default=8, ge=1, le=20)
+    # Capped at 10 seconds whatever is configured.
+    META_REQUEST_TIMEOUT_SECONDS: float = Field(default=10, gt=0, le=10)
+
     # --- Email (transactional SMTP) ---
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

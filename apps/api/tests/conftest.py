@@ -102,6 +102,19 @@ def no_ambient_payment_accounts(monkeypatch: pytest.MonkeyPatch) -> Generator[No
     payment_config.get_payment_config.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def no_ambient_meta_token(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+    """Keep server events off unless a test sets a token itself.
+
+    A developer may have META_CAPI_ACCESS_TOKEN in their .env; tests must never
+    depend on it (or send anything with it).
+    """
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "META_CAPI_ACCESS_TOKEN", "")
+    yield
+
+
 @pytest.fixture
 def client(db: Session) -> Generator[TestClient, None, None]:
     """FastAPI TestClient using the test DB session.

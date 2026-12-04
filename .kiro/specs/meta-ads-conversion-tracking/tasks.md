@@ -57,7 +57,11 @@ migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` cl
         (grey cloud). Caddy ignores incoming forwarding headers by default and our
         Caddyfile trusts no proxy, so `request.client.host` is the real visitor IP.
         No change needed (design 8)
-  - [ ] 1.2 Confirm the Test connection call against Meta's docs (design 7)
+  - [x] 1.2 Test connection is `GET /v27.0/{pixel_id}?fields=id,name` (Meta's Ad
+        Pixel reference lists both fields; reads one record, sends no event). Not
+        confirmed in the docs: whether a token from Events Manager has read access.
+        If the check reports a permission error, the screen says so and the first
+        sent event (task 9) is the real proof (design 7)
 - [ ] 2. Configuration and migration `0030`
   - [ ] 2.1 `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (v27.0), batch size,
         attempts and timeout in `core/config.py` and `.env.example`

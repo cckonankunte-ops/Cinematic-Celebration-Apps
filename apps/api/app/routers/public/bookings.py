@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import GatewayUnavailableError
 from app.core.ratelimit import limiter
+from app.routers.public.meta_tracking import client_context
 from app.schemas.booking import (
     BookingCancelResult,
     BookingCreate,
@@ -42,7 +43,9 @@ def create_booking(
     db: Session = Depends(get_db),
 ) -> CustomerBookingResult:
     """Create a pending customer booking request (holds the slot)."""
-    return booking_service.create_customer_booking(db, body)
+    return booking_service.create_customer_booking(
+        db, body, request=client_context(request)
+    )
 
 
 @router.post("/bookings/preview", response_model=PriceBreakdownRead)

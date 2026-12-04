@@ -67,8 +67,10 @@ from app.schemas.booking import (
 )
 from app.services import coupon as coupon_service
 from app.services import leads as leads_service
+from app.services import meta_tracking
 from app.services import payments as payments_service
 from app.services.events import write_booking_event
+from app.services.meta_tracking import RequestContext
 from app.services.plan_pricing import resolve_duration_pricing
 from app.services.pricing import (
     AddonLine,
@@ -614,7 +616,12 @@ def _resolve_coupon(
     return validated, coupon_row
 
 
-def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBookingResult:
+def create_customer_booking(
+    db: Session,
+    data: BookingCreate,
+    *,
+    request: RequestContext | None = None,
+) -> CustomerBookingResult:
     """Create a pending customer booking request in a single transaction.
 
     Validates the request, computes the authoritative price (customer discount
@@ -710,6 +717,7 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
     advance_paise = price.advance_paise
     manual_advance_paise = advance_paise
     final_reference = ""
+    lead_event_id: str | None = None
 
     # Online payment: a branch mapped to a gateway account takes the advance
     # online (server-computed amount) and holds the slot for GATEWAY_HOLD_MINUTES.
@@ -783,6 +791,11 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
             # Lead CRM: link this request to its lead (savepoint; never fails
             # the booking). Re-runs on a reference-collision retry.
             leads_service.link_public_booking(db, booking, data.lead_token)
+            # Meta ads: mark this as a website booking and queue its Lead (once
+            # per person). Savepoint, fail-open; rolled back with a 409.
+            lead_event_id = meta_tracking.track_booking_request(
+                db, booking, meta=data.meta, request=request
+            )
             final_reference = booking_reference
             booking_id = booking.id
             db.commit()
@@ -816,6 +829,7 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
                 gateway_mode=checkout.mode,
                 online_amount_paise=checkout.amount_paise,
                 hold_expires_at=checkout.expires_at,
+                lead_event_id=lead_event_id,
             )
     else:
         gateway_unavailable = False
@@ -832,6 +846,7 @@ def create_customer_booking(db: Session, data: BookingCreate) -> CustomerBooking
         advance_paise=advance_paise,
         payment_instructions=manual_order.instructions or "",
         gateway_unavailable=gateway_unavailable,
+        lead_event_id=lead_event_id,
     )
 
 

@@ -27,6 +27,7 @@ from app.models.lead import (
     URLISH_MAX,
     UTM_MAX,
 )
+from app.schemas.meta_tracking import MetaIn, lenient_meta
 
 ManualSource = Literal["whatsapp", "whatsapp_ad", "phone", "walk_in", "instagram_dm", "other"]
 EnquirySource = Literal["homepage_form", "contact_form"]
@@ -98,9 +99,12 @@ class WebsiteLeadIn(_WithAttribution):
     start_time: time | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=1440)
     guests: int | None = Field(default=None, ge=1, le=200)
+    # Meta ads: browser details for matching (optional; a bad value is dropped).
+    meta: MetaIn | None = None
 
     _check_phone = field_validator("phone")(_phone)
     _check_name = field_validator("name", mode="before")(_blank_to_none)
+    _lenient_meta = field_validator("meta", mode="wrap")(lenient_meta)
 
 
 class EnquiryIn(_WithAttribution):
@@ -115,9 +119,12 @@ class EnquiryIn(_WithAttribution):
     email: str | None = Field(default=None, max_length=254)
     # Honeypot: real visitors never fill it (hidden field). R3.7
     website: str | None = None
+    # Meta ads: browser details for matching (optional; a bad value is dropped).
+    meta: MetaIn | None = None
 
     _check_phone = field_validator("phone")(_phone)
     _check_blank = field_validator("message", "email", mode="before")(_blank_to_none)
+    _lenient_meta = field_validator("meta", mode="wrap")(lenient_meta)
 
 
 class EnquiryCodeIn(_WithAttribution):
@@ -134,10 +141,20 @@ class EnquiryCodeIn(_WithAttribution):
 
 class LeadTokenOut(BaseModel):
     lead_token: str
+    # Meta ads: the Lead id the browser pixel must use (random, no personal data).
+    lead_event_id: str | None = None
 
 
 class OkOut(BaseModel):
     message: str
+
+
+class EnquiryOut(BaseModel):
+    """Reply to a homepage or contact enquiry: a fixed message and the Lead id."""
+
+    message: str
+    # Meta ads: the Lead id the browser pixel must use; None for a bot.
+    lead_event_id: str | None = None
 
 
 # --- admin inputs -----------------------------------------------------------
