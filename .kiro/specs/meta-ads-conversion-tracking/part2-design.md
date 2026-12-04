@@ -78,7 +78,7 @@ payments create no events.
 | `event_id` | text | |
 | `lead_id` | FK leads ON DELETE SET NULL, null | |
 | `booking_id` | FK bookings ON DELETE SET NULL, null | |
-| `payment_id` | FK payments ON DELETE SET NULL, null | |
+| `payment_id` | FK payments ON DELETE SET NULL, null | the payment that created the Purchase |
 | `status` | text | CHECK `IN ('pending','sending','sent','failed')` |
 | `payload` | jsonb null | the exact event sent; hashed contact details only |
 | `event_time` | timestamptz | when the thing happened |
@@ -100,13 +100,15 @@ Constraints and indexes: `uq_meta_events_name_event_id` on `(event_name, event_i
 |---|---|---|
 | Lead | `lead-<32 hex>` from `leads.meta_lead_event_id` | server event, and returned to the browser |
 | Lead, booking with no lead | `lead-<booking public token>` | server, and returned to the browser |
-| Purchase, first Cashfree payment on a booking | `purchase-<booking public token>` | server; the browser already sends this |
-| Purchase, any other payment | `purchase-p<payment id>` | server only |
+| Purchase | `purchase-<booking public token>` | server; the browser already sends this |
 
-"First Cashfree payment" means no earlier `payments` row on the booking with
-`channel = 'cashfree'` and a positive amount. The browser value is the amount paid so
-far on its page and the server value is that payment's amount. For a single advance
-they are the same. Meta keeps whichever arrives first.
+**One Purchase per booking (D3).** The Purchase id depends only on the booking, so
+the outbox unique constraint itself allows one Purchase per booking. The first
+verified payment inserts it, and every later payment, repeat or reconcile hits the
+constraint and does nothing. No "is this the first payment?" query is needed, and
+there is no race between two payments arriving at once. The browser value is the
+amount paid so far on its page, and the server value is the first payment's amount.
+For a single advance they are the same. Meta keeps whichever arrives first.
 
 ## 4. Hooks
 
@@ -122,9 +124,9 @@ when server tracking is off.
 | `leads._store_enquiry` (homepage, contact form) | lead created or matched | if the lead has no id yet, set it and emit Lead; return the id |
 | `leads.create_enquiry_lead` | honeypot filled | nothing (already returns early) |
 | `booking.create_customer_booking` | booking committed | always save the booking's `meta_contexts` row; after `link_public_booking`, if the linked lead has no id, set it and emit Lead; if there is no lead, emit Lead `lead-<booking token>` |
-| `payment_gateway.confirm_paid` | outcome `accepted`, `reinstated`, `recorded` or `underpaid` | emit Purchase for that payment |
+| `payment_gateway.confirm_paid` | outcome `accepted`, `reinstated`, `recorded` or `underpaid` | emit Purchase `purchase-<booking token>` for that payment (a no-op if the booking already has one) |
 | `payment_gateway.confirm_paid` | outcome `duplicate` or `needs_refund` | nothing |
-| `payments.record_payment` (staff) | amount > 0 on a booking that has a `meta_contexts` row | emit Purchase `purchase-p<id>` |
+| `payments.record_payment` (staff) | amount > 0 on a booking that has a `meta_contexts` row | emit Purchase `purchase-<booking token>` (a no-op if the booking already has one, for example the online advance) |
 | `payments.void_payment` | reversal | nothing |
 | `create_admin_booking`, admin leads | always | nothing (no context row) |
 
@@ -345,9 +347,12 @@ API, real Postgres, a fake Meta client injected through `get_meta_client()`:
   - an unconfirmed webhook (503) creates none and rolls back;
   - failed and dropped payments create none;
   - a late payment flagged for refund creates none;
-  - a second Cashfree payment gets `purchase-p<id>`;
-  - a staff payment on a website booking creates one, while a void, a zero amount and
-    a staff booking create none;
+  - one Purchase per booking: a second Cashfree payment, a balance recorded by staff
+    after the advance, and a replacement after a void create none;
+  - a staff-recorded first payment on a website booking (manual UPI) creates one with
+    `purchase-<booking token>`, while a void, a zero amount and a staff booking create
+    none;
+  - two payments confirmed at the same moment still create exactly one;
   - a forced emit failure still records the payment and accepts the booking.
 - **Paid and never returned:** in `test_meta_purchase_events.py`, the webhook alone
   (no status call) creates the Purchase. A payment found only by
@@ -393,13 +398,16 @@ Rollback: switch server events off in admin (immediate, nothing sent). Code roll
 is the noted commit. Migration `0030` only adds columns and tables, so old code runs
 on it.
 
-## 15. Open points for review
+## 15. Decisions (agreed 4 Dec 2026)
 
-1. D7: token in `.env` (recommended) or entered in the admin screen and stored
-   encrypted?
-2. Should a balance paid at the venue (staff-recorded, after the online advance) also
-   count as a Purchase? The design says yes, with its own id, because it is real
-   money. Say no if you want ads to optimise on the online advance only.
-3. The Lead id change means a returning visitor who uses a different form counts as
-   the same Lead. Today's browser logic counts them again. This is the intended fix,
-   and it will slightly lower Lead numbers.
+1. The token lives in the server `.env` (D7).
+2. One Purchase per booking, on the first verified payment, valued at that payment
+   (D3). A balance paid at the venue sends nothing. If you later want Meta to report
+   the booking's full value, the change is to send the booking total in that same
+   single Purchase.
+3. Hashed phone and email are sent from the server (D6), and the privacy policy says
+   so.
+
+Accepted side effect: with server-owned Lead ids, a returning visitor who uses a
+different form counts as the same Lead. That is the intended fix, and Lead numbers
+will be slightly lower than with part 1 alone.

@@ -36,21 +36,26 @@ API", "Handling duplicate events", "Server event parameters"):
 - D1. Only **Lead** and **Purchase** are sent from the server. BookingConfirmed is
   not built (Purchase covers what the ads need).
 - D2. The dataset ID is the Pixel ID (`1044754388639823`, confirmed in Events Manager).
-- D3. A Purchase is sent only for money actually received: a confirmed online
-  payment, or a payment staff record. Its value is that payment's amount.
+- D3. **One Purchase per booking** (agreed 4 Dec 2026), sent on the first verified
+  payment: a confirmed online payment, or the first payment staff record on a website
+  booking. Its value is that payment's amount (normally the advance). Later payments
+  on the same booking (for example the balance at the venue) send nothing, so Meta
+  never counts one booking as two sales.
 - D4. Lead is sent once per person, as in part 1.
 - D5. Delivery is a short cron job every minute, like the expiry job. No new
   container, no queue software.
-- D6. Advanced matching in the browser stays off. Hashed phone and email are sent
-  only from the server, and the privacy policy is updated to say so.
-- D7. **The access token lives in the server `.env`, not the database** (review
-  point). `tech.md` says all secrets come from environment variables, and the
+- D6. **Hashed phone and email are sent from the server** (agreed 4 Dec 2026).
+  Advanced matching in the browser stays off. Hashing (SHA-256) means the plain number
+  and address are never sent. Meta compares the hash with its own users' details, so
+  it can link a booking to a person who already has a Meta account with that phone
+  or email. The privacy policy says so plainly.
+- D7. **The access token lives in the server `.env`, not the database** (agreed 4
+  Dec 2026). `tech.md` says all secrets come from environment variables, and the
   Cashfree keys already work this way. Storing it encrypted in the database (the
   original plan) needs a new package and an encryption key that would itself sit in
   `.env`, so it protects nothing more. The admin screen only shows whether a token is
   configured. Changing it means editing `.env` and restarting the API, as for
-  Cashfree. If you prefer entering it in the admin screen, say so and R1 switches to
-  the encrypted-in-database version.
+  Cashfree.
 - D8. **The server decides every Lead id.** Each lead has one id, created once and
   stored on the lead. The API returns it to the browser, which fires the pixel Lead
   with that exact id. Any form, on any device, for the same lead then uses the same
@@ -123,14 +128,16 @@ the database, a screen or a log never exposes it.
 
 ### R4: Server Purchase only for verified money
 
-1. WHEN `confirm_paid` records a new Cashfree payment on a Website_Booking, THE API
-   SHALL create one Purchase Outbox_Event in the same transaction, for that
+1. WHEN `confirm_paid` records the first Cashfree payment on a Website_Booking, THE
+   API SHALL create one Purchase Outbox_Event in the same transaction, for that
    payment's amount. This applies whether the payment arrived by webhook, by the
    status-page check, or by the expiry job's check.
-2. WHEN staff record a positive payment on a Website_Booking, THE API SHALL create
-   one Purchase Outbox_Event for that payment's amount.
-3. A duplicate payment (the same Cashfree payment reported again, by webhook retry,
-   by a second webhook or by reconcile) SHALL create no second event.
+2. WHEN staff record the first positive payment on a Website_Booking (for example a
+   manual UPI advance), THE API SHALL create one Purchase Outbox_Event for that
+   payment's amount.
+3. A booking SHALL have at most one Purchase. Any later payment (a second online
+   payment, a balance recorded by staff), and any repeat of the same payment (webhook
+   retry, a second webhook, reconcile), SHALL create no further event.
 4. A void or reversal (negative amount), a zero amount, or any payment on a
    Staff_Booking SHALL create no event.
 5. A payment that is recorded but flagged for refund (`payment_needs_refund`: late
@@ -140,10 +147,10 @@ the database, a screen or a log never exposes it.
    dropped payment SHALL create no event.
 7. THE Purchase value SHALL be the payment amount in rupees (paise / 100), INR. It
    SHALL never be the booking total or the balance.
-8. THE first online advance on a booking SHALL use the same Event_ID as the browser
-   Purchase, so Meta counts it once.
-9. Later payments on the same booking (for example a balance recorded by staff) SHALL
-   each be their own Purchase with their own Event_ID.
+8. THE Purchase SHALL use the same Event_ID as the browser Purchase, so Meta counts it
+   once.
+9. IF the first payment is later voided, THEN no new Purchase SHALL be sent for a
+   replacement payment (the booking already had its one Purchase).
 
 ### R5: Matching event ids (deduplication)
 
@@ -153,8 +160,8 @@ the database, a screen or a log never exposes it.
    browser SHALL fire its Lead with exactly that id, or fire none when the response
    has no id. A booking request with no lead (rare: the lead link failed) SHALL use
    `lead-<booking token>`.
-2. THE first online advance Purchase Event_ID SHALL be `purchase-<booking token>`,
-   as the browser sends today. Every other payment SHALL use `purchase-p<payment id>`.
+2. THE Purchase Event_ID SHALL be `purchase-<booking token>`, the same as the browser
+   sends today. There is only one per booking (D3).
 3. THE browser and server SHALL build each Event_ID the same way, from values both
    know. No Event_ID SHALL contain a phone number, email address, name or booking
    reference. Tokens are random and opaque.
@@ -223,9 +230,10 @@ the database, a screen or a log never exposes it.
 
 ### R10: Privacy policy and documentation
 
-1. THE privacy policy SHALL say that the server sends Meta hashed phone and email,
-   IP address and browser details for advertising measurement, and SHALL remove the
-   part 1 wording that phone and email are never included.
+1. THE privacy policy SHALL say, in plain words, that the server sends Meta the phone
+   number and email in hashed (scrambled) form, the IP address and browser details,
+   so Meta can match a booking or enquiry to the person's Meta account for measuring
+   ads. It SHALL remove the part 1 wording that phone and email are never included.
 2. `docs/META_TRACKING.md` SHALL explain how to create the access token, enter it,
    use Test Event Code (and remove it after testing), test the connection, read
    deduplication in Events Manager, rotate the token, and turn server tracking off.
@@ -258,8 +266,10 @@ Money, payment and access-control changes require these tests:
 5. **Customer pays and never returns**: a webhook-only payment creates the Purchase
    with no status-page visit; a payment found only by the expiry job's check creates
    it; the Event_ID equals the browser's `purchase-<booking token>`.
-6. Purchase from staff: positive creates one with its own id; void, zero and staff
-   bookings create none.
+6. One Purchase per booking: a staff-recorded first payment on a website booking
+   creates one with `purchase-<booking token>`; a balance after an online advance, a
+   second online payment, a replacement after a void, a void, a zero amount and any
+   staff booking create none.
 7. A failure inside event creation never fails the booking, enquiry, payment or
    webhook, and rolls back only its own part.
 8. Job: sends waiting events; retries 429, 5xx and network errors with backoff; marks

@@ -45,11 +45,53 @@ those differ, this file wins. Branch for part 1: `feat/meta-pixel`.
         with Meta Pixel Helper and Test events, verify the domain, set up the ad
 - [ ] 6. Deploy: migration `0029` (backup first), then merge; Cloudflare Pages rebuilds
 
-## Part 2: server events (Conversions API), in review
+## Part 2: server events (Conversions API)
 
-Specified in `part2-requirements.md` and `part2-design.md` (Lead and Purchase only,
-token in `.env`, server-owned Lead ids, outbox plus cron). Implementation tasks are
-added here once the review is agreed.
+Specified in `part2-requirements.md` and `part2-design.md`, agreed 4 Dec 2026: Lead
+and Purchase only; token in `.env`; one Purchase per booking (`purchase-<booking
+token>`); server-owned Lead ids; hashed phone and email. Branch `feat/meta-capi`,
+migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` clean.
+
+- [ ] 1. Check before building
+  - [ ] 1.1 Is `api.cinematiccelebration.in` behind Cloudflare's proxy? Decide how
+        the real visitor IP reaches the API (design 8)
+  - [ ] 1.2 Confirm the Test connection call against Meta's docs (design 7)
+- [ ] 2. Configuration and migration `0030`
+  - [ ] 2.1 `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (v27.0), batch size,
+        attempts and timeout in `core/config.py` and `.env.example`
+  - [ ] 2.2 `meta_settings.server_enabled`, `test_event_code`; `leads.meta_lead_event_id`;
+        tables `meta_contexts` and `meta_events` with their constraints and indexes
+  - [ ] 2.3 Tests: constraints (one event per name and id, one context per lead or
+        booking); upgrade, downgrade, upgrade
+- [ ] 3. Payload builder and safe text (pure)
+  - [ ] 3.1 `services/meta_payload.py`: normalise and hash phone and email, allowed
+        fields only, `fbc` from the cookie or fbclid, query string removed
+  - [ ] 3.2 `safe_text()` removes the token, contact details and long digit runs
+  - [ ] 3.3 Tests: hashing (property tests), allowed fields, deterministic, redaction
+- [ ] 4. Emitter and hooks
+  - [ ] 4.1 `services/meta_tracking.py`: `emit_lead`, `emit_purchase`, savepoint and
+        fail-open, off means nothing
+  - [ ] 4.2 Lead hooks: step 1 (new lead), enquiry, booking request; return
+        `lead_event_id`; save `meta_contexts` with IP and user agent
+  - [ ] 4.3 Purchase hooks: `confirm_paid` (accepted, reinstated, recorded, underpaid)
+        and staff `record_payment`; nothing on duplicate, needs_refund, void
+  - [ ] 4.4 Tests per R11.3 to R11.7, including paid and never returned, and one
+        Purchase per booking
+- [ ] 5. Meta client and delivery job
+  - [ ] 5.1 `integrations/meta_capi.py` (httpx, no redirects, 10 s, classify)
+  - [ ] 5.2 `jobs/deliver_meta_events.py`: recover stuck rows, skip too old, claim with
+        SKIP LOCKED, send one by one, backoff, housekeeping
+  - [ ] 5.3 Tests per R11.8 with a fake client
+- [ ] 6. Admin: settings fields, token configured, Test connection, 7-day summary;
+      API tests for access and validation; vitest for the screen
+- [ ] 7. Customer site: `meta-context.ts`; send `meta` with step 1, enquiry and
+      booking; fire the browser Lead only with the returned id; vitest
+- [ ] 8. Privacy policy wording (R10.1); `docs/META_TRACKING.md` and runbook (token,
+      Test Event Code, cron line, rotation, switch off); cron line in `deploy/cron/`
+- [ ] 9. Codespace check with a Test Event Code: browser and server Lead and Purchase
+      show in Test events as deduplicated
+- [ ] 10. Go live: backup, migrate to `0030`, token in the server `.env`, cron line,
+      switch on, clear the Test Event Code, watch deduplication for a few days
 
 ## Part 3: monitoring, not started
 
