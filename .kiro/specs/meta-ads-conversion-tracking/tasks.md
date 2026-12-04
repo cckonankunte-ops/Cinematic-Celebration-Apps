@@ -43,7 +43,9 @@ those differ, this file wins. Branch for part 1: `feat/meta-pixel`.
 - [x] 4. Privacy policy section; `docs/META_TRACKING.md`
 - [ ] 5. Owner: create the pixel in Meta Events Manager, enter its ID in admin, verify
         with Meta Pixel Helper and Test events, verify the domain, set up the ad
-- [ ] 6. Deploy: migration `0029` (backup first), then merge; Cloudflare Pages rebuilds
+        (pixel created and events verified 4 Dec 2026; domain and ad still to confirm)
+- [x] 6. Deploy: migration `0029` (backup first), then merge; Cloudflare Pages rebuilds
+      (live and verified 4 Dec 2026)
 
 ## Part 2: server events (Conversions API)
 
@@ -52,7 +54,7 @@ and Purchase only; token in `.env`; one Purchase per booking (`purchase-<booking
 token>`); server-owned Lead ids; hashed phone and email. Branch `feat/meta-capi`,
 migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` clean.
 
-- [ ] 1. Check before building
+- [x] 1. Check before building
   - [x] 1.1 Is `api.cinematiccelebration.in` behind Cloudflare's proxy? No: DNS only
         (grey cloud). Caddy ignores incoming forwarding headers by default and our
         Caddyfile trusts no proxy, so `request.client.host` is the real visitor IP.
@@ -62,40 +64,44 @@ migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` cl
         confirmed in the docs: whether a token from Events Manager has read access.
         If the check reports a permission error, the screen says so and the first
         sent event (task 9) is the real proof (design 7)
-- [ ] 2. Configuration and migration `0030`
-  - [ ] 2.1 `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (v27.0), batch size,
+- [x] 2. Configuration and migration `0030`
+  - [x] 2.1 `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (v27.0), batch size,
         attempts and timeout in `core/config.py` and `.env.example`
-  - [ ] 2.2 `meta_settings.server_enabled`, `test_event_code`; `leads.meta_lead_event_id`;
+  - [x] 2.2 `meta_settings.server_enabled`, `test_event_code`; `leads.meta_lead_event_id`;
         tables `meta_contexts` and `meta_events` with their constraints and indexes
-  - [ ] 2.3 Tests: constraints (one event per name and id, one context per lead or
-        booking); upgrade, downgrade, upgrade
-- [ ] 3. Payload builder and safe text (pure)
-  - [ ] 3.1 `services/meta_payload.py`: normalise and hash phone and email, allowed
+  - [x] 2.3 Tests: constraints (one event per name and id, one context per lead or
+        booking) and the migration chain. Upgrade, downgrade, upgrade is not an
+        automated test: run it once in the Codespace in task 9
+- [x] 3. Payload builder and safe text (pure)
+  - [x] 3.1 `services/meta_payload.py`: normalise and hash phone and email, allowed
         fields only, `fbc` from the cookie or fbclid, query string removed
-  - [ ] 3.2 `safe_text()` removes the token, contact details and long digit runs
-  - [ ] 3.3 Tests: hashing (property tests), allowed fields, deterministic, redaction
-- [ ] 4. Emitter and hooks
-  - [ ] 4.1 `services/meta_tracking.py`: `emit_lead`, `emit_purchase`, savepoint and
-        fail-open, off means nothing
-  - [ ] 4.2 Lead hooks: step 1 (new lead), enquiry, booking request; return
+  - [x] 3.2 `safe_text()` removes the token, contact details and long digit runs
+  - [x] 3.3 Tests: hashing (property tests), allowed fields, deterministic, redaction
+- [x] 4. Emitter and hooks (built as `track_website_lead`, `track_booking_request`
+      and `track_purchase`)
+  - [x] 4.1 `services/meta_tracking.py`: savepoint and fail-open, off means nothing
+  - [x] 4.2 Lead hooks: step 1 (new lead), enquiry, booking request; return
         `lead_event_id`; save `meta_contexts` with IP and user agent
-  - [ ] 4.3 Purchase hooks: `confirm_paid` (accepted, reinstated, recorded, underpaid)
+  - [x] 4.3 Purchase hooks: `confirm_paid` (accepted, reinstated, recorded, underpaid)
         and staff `record_payment`; nothing on duplicate, needs_refund, void
-  - [ ] 4.4 Tests per R11.3 to R11.7, including paid and never returned, and one
+  - [x] 4.4 Tests per R11.3 to R11.7, including paid and never returned, and one
         Purchase per booking
-- [ ] 5. Meta client and delivery job
-  - [ ] 5.1 `integrations/meta_capi.py` (httpx, no redirects, 10 s, classify)
-  - [ ] 5.2 `jobs/deliver_meta_events.py`: recover stuck rows, skip too old, claim with
-        SKIP LOCKED, send one by one, backoff, housekeeping
-  - [ ] 5.3 Tests per R11.8 with a fake client
-- [ ] 6. Admin: settings fields, token configured, Test connection, 7-day summary;
+- [x] 5. Meta client and delivery job
+  - [x] 5.1 `integrations/meta_capi.py` (httpx, no redirects, 10 s, classify)
+  - [x] 5.2 `jobs/deliver_meta_events.py` and `services/meta_delivery.py`: recover
+        stuck rows, skip too old, claim with SKIP LOCKED, send one by one, backoff,
+        housekeeping (daily at 03:00 UTC, also while server events are off)
+  - [x] 5.3 Tests per R11.8 with a fake client
+- [x] 6. Admin: settings fields, token configured, Test connection, 7-day summary;
       API tests for access and validation; vitest for the screen
-- [ ] 7. Customer site: `meta-context.ts`; send `meta` with step 1, enquiry and
+- [x] 7. Customer site: `meta-context.ts`; send `meta` with step 1, enquiry and
       booking; fire the browser Lead only with the returned id; vitest
-- [ ] 8. Privacy policy wording (R10.1); `docs/META_TRACKING.md` and runbook (token,
-      Test Event Code, cron line, rotation, switch off); cron line in `deploy/cron/`
+- [x] 8. Privacy policy wording (R10.1); `docs/META_TRACKING.md` and runbook section
+      10 (token, Test Event Code, cron line, rotation, switch off); cron line in
+      `deploy/cron/`
 - [ ] 9. Codespace check with a Test Event Code: browser and server Lead and Purchase
-      show in Test events as deduplicated
+      show in Test events as deduplicated; `alembic downgrade 0029` then `upgrade
+      head` once
 - [ ] 10. Go live: backup, migrate to `0030`, token in the server `.env`, cron line,
       switch on, clear the Test Event Code, watch deduplication for a few days
 

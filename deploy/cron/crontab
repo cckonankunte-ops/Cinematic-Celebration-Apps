@@ -9,5 +9,9 @@
 # LEAD_AUTO_CLOSE_DAYS=0 (the default); safe to keep installed.
 30 21 * * * cd /opt/cinematic/New_Application/deploy && docker compose exec -T api python -m app.jobs.auto_close_leads >> /var/log/cc/leads.log 2>&1
 
+# Send queued Meta server events (Conversions API) every minute. Safe to run
+# twice at once; exits at once while server events are off or no token is set.
+* * * * * cd /opt/cinematic/New_Application/deploy && docker compose exec -T api python -m app.jobs.deliver_meta_events >> /var/log/cc/meta.log 2>&1
+
 # Nightly database backup at 02:00 IST (20:30 UTC).
 30 20 * * * cd /opt/cinematic/New_Application/deploy && ./backup/backup.sh >> /var/log/cc/backup.log 2>&1
