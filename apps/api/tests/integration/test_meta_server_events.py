@@ -33,10 +33,11 @@ from app.services import payments as payments_service
 from tests.factories import future_date, make_location, make_plan, make_slot, make_user
 from tests.integration.test_payment_gateway import (
     ACCOUNT,
-    fake,  # noqa: F401 - pytest fixture, used by name
+    FakeProvider,
     fire,
     gateway_booking,
     gw_payment,
+    install_fake_gateway,
     order_for,
     settle,
 )
@@ -50,6 +51,12 @@ FBP = "fb.1.1558571054389.1098115397"
 
 
 # --- helpers -----------------------------------------------------------------------------
+@pytest.fixture
+def fake(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
+    """Cashfree replaced by the payment tests' fake gateway."""
+    return install_fake_gateway(monkeypatch)
+
+
 @pytest.fixture
 def server_on(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
     """Tracking and server events on, with a token in the environment."""

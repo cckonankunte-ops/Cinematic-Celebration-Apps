@@ -95,6 +95,11 @@ def gw_payment(ref: str = "p1", status: str = "success", amount: int = 50000) ->
 
 @pytest.fixture
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
+    return install_fake_gateway(monkeypatch)
+
+
+def install_fake_gateway(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
+    """Replace Cashfree with a ``FakeProvider`` (shared with other test modules)."""
     provider = FakeProvider()
     config = load_payment_config(
         {
