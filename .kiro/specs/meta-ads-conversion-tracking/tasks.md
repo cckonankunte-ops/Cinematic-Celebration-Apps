@@ -53,8 +53,10 @@ token>`); server-owned Lead ids; hashed phone and email. Branch `feat/meta-capi`
 migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` clean.
 
 - [ ] 1. Check before building
-  - [ ] 1.1 Is `api.cinematiccelebration.in` behind Cloudflare's proxy? Decide how
-        the real visitor IP reaches the API (design 8)
+  - [x] 1.1 Is `api.cinematiccelebration.in` behind Cloudflare's proxy? No: DNS only
+        (grey cloud). Caddy ignores incoming forwarding headers by default and our
+        Caddyfile trusts no proxy, so `request.client.host` is the real visitor IP.
+        No change needed (design 8)
   - [ ] 1.2 Confirm the Test connection call against Meta's docs (design 7)
 - [ ] 2. Configuration and migration `0030`
   - [ ] 2.1 `META_CAPI_ACCESS_TOKEN`, `META_GRAPH_API_VERSION` (v27.0), batch size,
