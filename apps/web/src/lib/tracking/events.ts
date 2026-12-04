@@ -3,7 +3,8 @@
  *
  * - Lead: a visitor has given us their contact (a saved enquiry, or the first step
  *   of a booking) or has submitted a booking request. Several of these can belong
- *   to the same person, so the caller passes a stable id and Meta sees one Lead.
+ *   to the same person, so the API hands out one Lead id per person and the
+ *   browser fires with it; the server sends the same id, and Meta keeps one.
  * - ViewContent: a visitor looked at a plan.
  * - Purchase: the advance was paid online. Value is what was actually paid.
  *
@@ -63,13 +64,23 @@ async function sendOnce(
   }
 }
 
-/** A visitor became a lead. `id` identifies the person, not the click. */
-export function trackLead(id: string, planName?: string | null): Promise<boolean> {
+/**
+ * A visitor became a lead. `eventId` is the full Lead id the API returned
+ * (`lead-…`), the same one the server sends to Meta, so Meta counts the person
+ * once. No id (a bot, or an older API) means no Lead is fired.
+ */
+export function trackLead(
+  eventId: string | null | undefined,
+  planName?: string | null,
+): Promise<boolean> {
+  if (!eventId || !eventId.startsWith('lead-')) {
+    return Promise.resolve(false);
+  }
   const params: Record<string, string | number> = {};
   if (planName) {
     params.content_name = planName;
   }
-  return sendOnce('Lead', `lead-${id}`, params);
+  return sendOnce('Lead', eventId, params);
 }
 
 /** A visitor chose or opened a plan. Once per plan per page load. */
@@ -101,7 +112,7 @@ export function trackPurchase(
   });
 }
 
-/** A short random id for a visitor action that has no server id (an enquiry). */
+/** A short random id (kept for callers that need one; Lead ids come from the API). */
 export function randomId(): string {
   try {
     return window.crypto.randomUUID();

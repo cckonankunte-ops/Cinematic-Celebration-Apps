@@ -17,27 +17,35 @@ describe('tracking events', () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('sends a Lead with its id and the plan name', async () => {
-    expect(await trackLead('tok-1', 'Silver')).toBe(true);
+  it('sends a Lead with the API id as is and the plan name', async () => {
+    expect(await trackLead('lead-abc123', 'Silver')).toBe(true);
 
-    expect(send).toHaveBeenCalledWith('Lead', { content_name: 'Silver' }, 'lead-tok-1');
+    expect(send).toHaveBeenCalledWith('Lead', { content_name: 'Silver' }, 'lead-abc123');
   });
 
+  it.each([null, undefined, '', 'tok-1', 'enquiry-1'])(
+    'sends no Lead without an API Lead id (%s)',
+    async (id) => {
+      expect(await trackLead(id, 'Silver')).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+    },
+  );
+
   it('counts a person once however many times they are reported', async () => {
-    await trackLead('tok-1');
-    await trackLead('tok-1', 'Gold');
-    await Promise.all([trackLead('tok-2'), trackLead('tok-2')]);
+    await trackLead('lead-1');
+    await trackLead('lead-1', 'Gold');
+    await Promise.all([trackLead('lead-2'), trackLead('lead-2')]);
 
     expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('remembers across page loads, and retries if Meta was not reachable', async () => {
     send.mockResolvedValueOnce(false);
-    expect(await trackLead('tok-1')).toBe(false); // tracking off: not remembered
+    expect(await trackLead('lead-1')).toBe(false); // tracking off: not remembered
 
     send.mockResolvedValue(true);
-    expect(await trackLead('tok-1')).toBe(true); // can still be sent later
-    expect(await trackLead('tok-1')).toBe(false); // but only once
+    expect(await trackLead('lead-1')).toBe(true); // can still be sent later
+    expect(await trackLead('lead-1')).toBe(false); // but only once
   });
 
   it('sends a Purchase for what was actually paid, in rupees', async () => {
@@ -75,7 +83,7 @@ describe('tracking events', () => {
   });
 
   it('never puts contact details or a booking reference in an event', async () => {
-    await trackLead('tok-1', 'Silver');
+    await trackLead('lead-1', 'Silver');
     await trackPurchase('tok-1', 50000, 'Silver');
 
     const everything = JSON.stringify(send.mock.calls);
