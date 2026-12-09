@@ -99,9 +99,11 @@ migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` cl
 - [x] 8. Privacy policy wording (R10.1); `docs/META_TRACKING.md` and runbook section
       10 (token, Test Event Code, cron line, rotation, switch off); cron line in
       `deploy/cron/`
-- [ ] 9. Codespace check with a Test Event Code: browser and server Lead and Purchase
+- [x] 9. Codespace check with a Test Event Code: browser and server Lead and Purchase
       show in Test events as deduplicated; `alembic downgrade 0029` then `upgrade
-      head` once
+      head` once. Done: migration down and up, then a full `upgrade head` on an empty
+      database; Lead and Purchase (INR 500) deduplicated; a second payment queued
+      nothing (one `Purchase` row in `meta_events`, tied to the first payment)
 - [ ] 10. Go live: backup, migrate to `0030`, token in the server `.env`, cron line,
       switch on, clear the Test Event Code, watch deduplication for a few days
 
