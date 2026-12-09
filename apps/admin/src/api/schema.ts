@@ -832,6 +832,46 @@ export interface paths {
         patch: operations["update_settings_api_v1_admin_meta_tracking_settings_patch"];
         trace?: never;
     };
+    "/api/v1/admin/meta-tracking/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Event Summary
+         * @description Server events queued in the last 7 days, by status.
+         */
+        get: operations["event_summary_api_v1_admin_meta_tracking_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/meta-tracking/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Connection
+         * @description Check the server's token against Meta; sends no customer event.
+         */
+        post: operations["check_connection_api_v1_admin_meta_tracking_test_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/payments/{payment_id}/void": {
         parameters: {
             query?: never;
@@ -1830,6 +1870,7 @@ export interface components {
             location_id: number;
             /** Message */
             message?: string | null;
+            meta?: components["schemas"]["MetaIn"] | null;
             /** Name On Cake */
             name_on_cake?: string | null;
             /** Occasion Id */
@@ -2131,6 +2172,7 @@ export interface components {
             location_id: number;
             /** Message */
             message?: string | null;
+            meta?: components["schemas"]["MetaIn"] | null;
             /** Name On Cake */
             name_on_cake?: string | null;
             /** Occasion Id */
@@ -2958,6 +3000,8 @@ export interface components {
             gateway_unavailable: boolean;
             /** Hold Expires At */
             hold_expires_at?: string | null;
+            /** Lead Event Id */
+            lead_event_id?: string | null;
             /** Online Amount Paise */
             online_amount_paise?: number | null;
             /** Payment Instructions */
@@ -3076,6 +3120,7 @@ export interface components {
             location_id: number;
             /** Message */
             message?: string | null;
+            meta?: components["schemas"]["MetaIn"] | null;
             /** Name */
             name: string;
             /** Phone */
@@ -3089,6 +3134,16 @@ export interface components {
             source: "homepage_form" | "contact_form";
             /** Website */
             website?: string | null;
+        };
+        /**
+         * EnquiryOut
+         * @description Reply to a homepage or contact enquiry: a fixed message and the Lead id.
+         */
+        EnquiryOut: {
+            /** Lead Event Id */
+            lead_event_id?: string | null;
+            /** Message */
+            message: string;
         };
         /**
          * ExtraTimeAvailabilityRead
@@ -3371,6 +3426,8 @@ export interface components {
         };
         /** LeadTokenOut */
         LeadTokenOut: {
+            /** Lead Event Id */
+            lead_event_id?: string | null;
             /** Lead Token */
             lead_token: string;
         };
@@ -3491,6 +3548,47 @@ export interface components {
             username: string;
         };
         /**
+         * MetaConnectionResult
+         * @description Test connection outcome; ``message`` is safe text (no token).
+         */
+        MetaConnectionResult: {
+            /** Message */
+            message: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /**
+         * MetaEventSummary
+         * @description Server events in the last 7 days, so the admin can see it working.
+         */
+        MetaEventSummary: {
+            /** Failed */
+            failed: number;
+            /** Last Failed At */
+            last_failed_at: string | null;
+            /** Last Sent At */
+            last_sent_at: string | null;
+            /** Sent */
+            sent: number;
+            /** Waiting */
+            waiting: number;
+        };
+        /**
+         * MetaIn
+         * @description Browser details sent with a lead, enquiry or booking (all optional).
+         *
+         *     Used only to match the person on Meta's side. A value that does not look right
+         *     is dropped rather than failing the request.
+         */
+        MetaIn: {
+            /** Fbc */
+            fbc?: string | null;
+            /** Fbp */
+            fbp?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+        };
+        /**
          * MetaPublicConfig
          * @description The only tracking facts the public site is told.
          */
@@ -3502,25 +3600,41 @@ export interface components {
         };
         /**
          * MetaSettingsRead
-         * @description What the admin screen shows. Nothing here is secret.
+         * @description What the admin screen shows. Nothing here is secret (never the token).
          */
         MetaSettingsRead: {
             /** Enabled */
             enabled: boolean;
             /** Pixel Id */
             pixel_id: string | null;
+            /**
+             * Server Enabled
+             * @default false
+             */
+            server_enabled: boolean;
+            /** Test Event Code */
+            test_event_code?: string | null;
+            /**
+             * Token Configured
+             * @default false
+             */
+            token_configured: boolean;
             /** Updated At */
             updated_at: string | null;
         };
         /**
          * MetaSettingsUpdate
-         * @description Partial update: omit a field to leave it as it is.
+         * @description Partial update: omit a field to leave it as it is. No token field, ever.
          */
         MetaSettingsUpdate: {
             /** Enabled */
             enabled?: boolean | null;
             /** Pixel Id */
             pixel_id?: string | null;
+            /** Server Enabled */
+            server_enabled?: boolean | null;
+            /** Test Event Code */
+            test_event_code?: string | null;
         };
         /** OccasionRead */
         OccasionRead: {
@@ -3528,11 +3642,6 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-        };
-        /** OkOut */
-        OkOut: {
-            /** Message */
-            message: string;
         };
         /**
          * OpenAvailabilityRead
@@ -4538,6 +4647,7 @@ export interface components {
             lead_token?: string | null;
             /** Location Id */
             location_id: number;
+            meta?: components["schemas"]["MetaIn"] | null;
             /** Name */
             name?: string | null;
             /** Phone */
@@ -6468,6 +6578,46 @@ export interface operations {
             };
         };
     };
+    event_summary_api_v1_admin_meta_tracking_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaEventSummary"];
+                };
+            };
+        };
+    };
+    check_connection_api_v1_admin_meta_tracking_test_connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetaConnectionResult"];
+                };
+            };
+        };
+    };
     void_payment_api_v1_admin_payments__payment_id__void_post: {
         parameters: {
             query?: never;
@@ -7683,7 +7833,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkOut"];
+                    "application/json": components["schemas"]["EnquiryOut"];
                 };
             };
             /** @description Validation Error */
