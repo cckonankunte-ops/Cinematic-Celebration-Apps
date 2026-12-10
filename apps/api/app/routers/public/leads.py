@@ -10,7 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.ratelimit import limiter
-from app.schemas.lead import EnquiryCodeIn, EnquiryIn, LeadTokenOut, OkOut, WebsiteLeadIn
+from app.routers.public.meta_tracking import client_context
+from app.schemas.lead import (
+    EnquiryCodeIn,
+    EnquiryIn,
+    EnquiryOut,
+    LeadTokenOut,
+    WebsiteLeadIn,
+)
 from app.services import leads as leads_service
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-leads"])
@@ -26,19 +33,24 @@ def capture_lead(
     db: Session = Depends(get_db),
 ) -> LeadTokenOut:
     """Booking wizard Step 1: create or update the lead, return its token."""
-    return LeadTokenOut(lead_token=leads_service.capture_website_lead(db, body))
+    token = leads_service.capture_website_lead(db, body, request=client_context(request))
+    return LeadTokenOut(
+        lead_token=token, lead_event_id=leads_service.lead_event_id_for_token(db, token)
+    )
 
 
-@router.post("/enquiries", response_model=OkOut, status_code=status.HTTP_201_CREATED)
+@router.post("/enquiries", response_model=EnquiryOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("5/minute")
 def create_enquiry(
     request: Request,
     body: EnquiryIn = Body(...),
     db: Session = Depends(get_db),
-) -> OkOut:
+) -> EnquiryOut:
     """Homepage / contact page enquiry. A filled honeypot gets the same reply."""
-    leads_service.create_enquiry_lead(db, body)
-    return OkOut(message=ENQUIRY_THANKS)
+    lead_event_id = leads_service.create_enquiry_lead(
+        db, body, request=client_context(request)
+    )
+    return EnquiryOut(message=ENQUIRY_THANKS, lead_event_id=lead_event_id)
 
 
 @router.post(

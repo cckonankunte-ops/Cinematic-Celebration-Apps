@@ -415,6 +415,16 @@
             ],
             "title": "Message"
           },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name_on_cake": {
             "anyOf": [
               {
@@ -1270,6 +1280,16 @@
               }
             ],
             "title": "Message"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name_on_cake": {
             "anyOf": [
@@ -3715,6 +3735,17 @@
             ],
             "title": "Hold Expires At"
           },
+          "lead_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Event Id"
+          },
           "online_amount_paise": {
             "anyOf": [
               {
@@ -4024,6 +4055,16 @@
             ],
             "title": "Message"
           },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -4073,6 +4114,31 @@
           "name"
         ],
         "title": "EnquiryIn",
+        "type": "object"
+      },
+      "EnquiryOut": {
+        "description": "Reply to a homepage or contact enquiry: a fixed message and the Lead id.",
+        "properties": {
+          "lead_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Event Id"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "EnquiryOut",
         "type": "object"
       },
       "ExtraTimeAvailabilityRead": {
@@ -4940,6 +5006,17 @@
       },
       "LeadTokenOut": {
         "properties": {
+          "lead_event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead Event Id"
+          },
           "lead_token": {
             "title": "Lead Token",
             "type": "string"
@@ -5340,6 +5417,120 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MetaConnectionResult": {
+        "description": "Test connection outcome; ``message`` is safe text (no token).",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok",
+          "message"
+        ],
+        "title": "MetaConnectionResult",
+        "type": "object"
+      },
+      "MetaEventSummary": {
+        "description": "Server events in the last 7 days, so the admin can see it working.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failed At"
+          },
+          "last_sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Sent At"
+          },
+          "sent": {
+            "title": "Sent",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sent",
+          "waiting",
+          "failed",
+          "last_sent_at",
+          "last_failed_at"
+        ],
+        "title": "MetaEventSummary",
+        "type": "object"
+      },
+      "MetaIn": {
+        "description": "Browser details sent with a lead, enquiry or booking (all optional).\n\nUsed only to match the person on Meta's side. A value that does not look right\nis dropped rather than failing the request.",
+        "properties": {
+          "fbc": {
+            "anyOf": [
+              {
+                "maxLength": 700,
+                "pattern": "^fb\\.\\d\\.\\d+\\..+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fbc"
+          },
+          "fbp": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^fb\\.\\d\\.\\d+\\.\\d+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fbp"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "title": "MetaIn",
+        "type": "object"
+      },
       "MetaPublicConfig": {
         "description": "The only tracking facts the public site is told.",
         "properties": {
@@ -5367,7 +5558,7 @@
         "type": "object"
       },
       "MetaSettingsRead": {
-        "description": "What the admin screen shows. Nothing here is secret.",
+        "description": "What the admin screen shows. Nothing here is secret (never the token).",
         "properties": {
           "enabled": {
             "title": "Enabled",
@@ -5383,6 +5574,27 @@
               }
             ],
             "title": "Pixel Id"
+          },
+          "server_enabled": {
+            "default": false,
+            "title": "Server Enabled",
+            "type": "boolean"
+          },
+          "test_event_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Event Code"
+          },
+          "token_configured": {
+            "default": false,
+            "title": "Token Configured",
+            "type": "boolean"
           },
           "updated_at": {
             "anyOf": [
@@ -5406,7 +5618,8 @@
         "type": "object"
       },
       "MetaSettingsUpdate": {
-        "description": "Partial update: omit a field to leave it as it is.",
+        "additionalProperties": false,
+        "description": "Partial update: omit a field to leave it as it is. No token field, ever.",
         "properties": {
           "enabled": {
             "anyOf": [
@@ -5430,6 +5643,29 @@
               }
             ],
             "title": "Pixel Id"
+          },
+          "server_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server Enabled"
+          },
+          "test_event_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Event Code"
           }
         },
         "title": "MetaSettingsUpdate",
@@ -5451,19 +5687,6 @@
           "name"
         ],
         "title": "OccasionRead",
-        "type": "object"
-      },
-      "OkOut": {
-        "properties": {
-          "message": {
-            "title": "Message",
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ],
-        "title": "OkOut",
         "type": "object"
       },
       "OpenAvailabilityRead": {
@@ -8238,6 +8461,16 @@
           "location_id": {
             "title": "Location Id",
             "type": "integer"
+          },
+          "meta": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetaIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "anyOf": [
@@ -11860,6 +12093,50 @@
         ]
       }
     },
+    "/api/v1/admin/meta-tracking/summary": {
+      "get": {
+        "description": "Server events queued in the last 7 days, by status.",
+        "operationId": "event_summary_api_v1_admin_meta_tracking_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaEventSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Event Summary",
+        "tags": [
+          "admin-meta-tracking"
+        ]
+      }
+    },
+    "/api/v1/admin/meta-tracking/test-connection": {
+      "post": {
+        "description": "Check the server's token against Meta; sends no customer event.",
+        "operationId": "check_connection_api_v1_admin_meta_tracking_test_connection_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetaConnectionResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Check Connection",
+        "tags": [
+          "admin-meta-tracking"
+        ]
+      }
+    },
     "/api/v1/admin/payments/{payment_id}/void": {
       "post": {
         "operationId": "void_payment_api_v1_admin_payments__payment_id__void_post",
@@ -13522,7 +13799,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OkOut"
+                  "$ref": "#/components/schemas/EnquiryOut"
                 }
               }
             },

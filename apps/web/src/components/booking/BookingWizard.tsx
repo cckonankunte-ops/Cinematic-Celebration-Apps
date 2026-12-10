@@ -10,10 +10,11 @@ import {
   type Slot,
 } from '../../lib/api';
 import { formatDate, formatRupees, todayIsoInIST } from '../../lib/formatters';
-import { getLeadToken, sendStep1Lead } from '../../lib/lead-capture';
+import { getLeadEventId, getLeadToken, sendStep1Lead } from '../../lib/lead-capture';
 import { forgetPendingBooking, readPendingBooking } from '../../lib/pending-booking';
 import { isValidIndianMobile } from '../../lib/phone';
 import { trackLead, trackViewContent } from '../../lib/tracking/events';
+import { readMetaContext } from '../../lib/tracking/meta-context';
 import BookingSummary from './BookingSummary';
 import CakePicker from './CakePicker';
 import DecorByCategory from './DecorByCategory';
@@ -364,11 +365,8 @@ export default function BookingWizard() {
       guests: draft.adults + draft.kids,
     }).then(() => {
       // The visitor gave a valid phone, so they are a lead. One Lead per person:
-      // the same id is used again if they go on to submit a booking request.
-      const leadToken = getLeadToken();
-      if (leadToken) {
-        void trackLead(leadToken, draft.plan?.title);
-      }
+      // the API's Lead id is the same one it returns for their booking request.
+      void trackLead(getLeadEventId(), draft.plan?.title);
     });
   }
 
@@ -408,13 +406,14 @@ export default function BookingWizard() {
         lead_token: getLeadToken() ?? undefined,
         // Starting a new booking gives up the one still waiting for payment.
         replaces_token: readPendingBooking() ?? undefined,
+        meta: readMetaContext(),
       });
       if (res.payment_mode !== 'gateway') {
         forgetPendingBooking();
       }
-      // A saved booking request is a Lead too. Same id as the Step 1 lead when
-      // there is one, so Meta counts the person once.
-      void trackLead(getLeadToken() ?? res.booking_token, draft.plan.title);
+      // A saved booking request is a Lead too. The API returns the same Lead id
+      // as Step 1 when linked, so Meta counts the person once.
+      void trackLead(res.lead_event_id, draft.plan.title);
       setResult(res);
     } catch (err) {
       const message =

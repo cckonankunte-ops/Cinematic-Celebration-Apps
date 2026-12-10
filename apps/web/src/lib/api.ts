@@ -276,6 +276,15 @@ export interface BookingCreate {
    * gives that hold up (when safe), so a customer never blocks two slots.
    */
   replaces_token?: string;
+  /** Browser details for Meta matching (see `lib/tracking/meta-context.ts`). */
+  meta?: MetaIn;
+}
+
+/** Browser details sent so a server Meta event matches this visitor (no contact details). */
+export interface MetaIn {
+  fbp?: string;
+  fbc?: string;
+  source_url?: string;
 }
 
 /** Landing attribution sent with leads (see `lib/landing.ts`). */
@@ -293,10 +302,13 @@ export interface WebsiteLeadIn {
   duration_minutes?: number;
   guests?: number;
   attribution?: AttributionIn;
+  meta?: MetaIn;
 }
 
 export interface LeadTokenOut {
   lead_token: string;
+  /** This person's one Meta Lead id; the browser pixel uses it as its event id. */
+  lead_event_id?: string | null;
 }
 
 /** POST /public/enquiries: homepage and contact page forms (lead-crm R3). */
@@ -311,10 +323,16 @@ export interface EnquiryIn {
   /** Honeypot: hidden from people, so only bots fill it. */
   website?: string;
   attribution?: AttributionIn;
+  meta?: MetaIn;
 }
 
 export interface OkOut {
   message: string;
+}
+
+/** POST /public/enquiries answer. No `lead_event_id` (null) means: fire no Lead. */
+export interface EnquiryOut extends OkOut {
+  lead_event_id?: string | null;
 }
 
 /**
@@ -391,6 +409,8 @@ export interface BookingResult {
   hold_expires_at: string | null;
   /** True when online payment was expected but could not start. */
   gateway_unavailable: boolean;
+  /** This person's one Meta Lead id (same as Step 1's when linked). */
+  lead_event_id?: string | null;
 }
 
 /** What happened when a held online booking was given up. */
@@ -540,8 +560,8 @@ export const publicApi = {
   createLead(body: WebsiteLeadIn): Promise<LeadTokenOut> {
     return api.post<LeadTokenOut>(`${PUBLIC}/leads`, body);
   },
-  submitEnquiry(body: EnquiryIn): Promise<OkOut> {
-    return api.post<OkOut>(`${PUBLIC}/enquiries`, body);
+  submitEnquiry(body: EnquiryIn): Promise<EnquiryOut> {
+    return api.post<EnquiryOut>(`${PUBLIC}/enquiries`, body);
   },
   listOffers(): Promise<PublicOffer[]> {
     return api.get<PublicOffer[]>(`${PUBLIC}/offers`);

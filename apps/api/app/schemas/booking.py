@@ -16,6 +16,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core.phone import normalize_indian_mobile
+from app.schemas.meta_tracking import MetaIn, lenient_meta
 from app.schemas.payment import (
     CHANNEL_DEFAULT_METHOD,
     ManualChannel,
@@ -184,6 +185,10 @@ class BookingCreate(BaseModel):
     # Token of a booking this browser was paying for. Starting a new booking gives
     # that hold up (when it is safe to), so a customer never blocks two slots.
     replaces_token: str | None = Field(default=None, max_length=64)
+    # Meta ads: browser details for matching (optional; a bad value is dropped).
+    meta: MetaIn | None = None
+
+    _lenient_meta = field_validator("meta", mode="wrap")(lenient_meta)
 
     @field_validator("phone")
     @classmethod
@@ -221,6 +226,8 @@ class CustomerBookingResult(BaseModel):
     online_amount_paise: int | None = None
     hold_expires_at: datetime | None = None
     gateway_unavailable: bool = False
+    # Meta ads: the Lead id the browser pixel must use (random, no personal data).
+    lead_event_id: str | None = None
 
 
 class BookingCancelResult(BaseModel):

@@ -11,8 +11,11 @@
 import { publicApi, type WebsiteLeadIn } from './api';
 import { readLanding } from './landing';
 import { normaliseIndianMobile } from './phone';
+import { readMetaContext } from './tracking/meta-context';
 
 export const LEAD_TOKEN_KEY = 'cc.leadToken';
+/** The Meta Lead id the API gave this tab's lead (random, no personal data). */
+export const LEAD_EVENT_ID_KEY = 'cc.leadEventId';
 
 export interface Step1Details {
   locationId: number;
@@ -52,6 +55,23 @@ function saveLeadToken(token: string): void {
   }
 }
 
+/** The Lead id from the last Step 1 answer, or null. */
+export function getLeadEventId(): string | null {
+  try {
+    return session()?.getItem(LEAD_EVENT_ID_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLeadEventId(id: string | null | undefined): void {
+  try {
+    if (id) session()?.setItem(LEAD_EVENT_ID_KEY, id);
+  } catch {
+    // Storage blocked: the browser Lead is simply not fired.
+  }
+}
+
 /**
  * Send (or update) the Step 1 lead. Resolves when done and never rejects, so
  * tests can await it; the wizard calls it with `void` and moves on at once.
@@ -73,11 +93,15 @@ export function sendStep1Lead(details: Step1Details): Promise<void> {
       guests: details.guests && details.guests > 0 ? details.guests : undefined,
       lead_token: getLeadToken() ?? undefined,
       attribution: readLanding(),
+      meta: readMetaContext(),
     };
     return publicApi
       .createLead(body)
       .then((res) => {
-        if (res?.lead_token) saveLeadToken(res.lead_token);
+        if (res?.lead_token) {
+          saveLeadToken(res.lead_token);
+          saveLeadEventId(res.lead_event_id);
+        }
       })
       .catch(() => undefined);
   } catch {

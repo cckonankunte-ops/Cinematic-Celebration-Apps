@@ -1,9 +1,9 @@
 """Meta (Facebook / Instagram) ads tracking settings.
 
-One row only (``id = 1``). Part 1 of the feature stores just what the browser pixel
-needs: whether tracking is on and the public Pixel ID. Nothing here is secret. The
-Conversions API access token is not stored yet (it needs encryption and is added
-with the server-side events).
+One row only (``id = 1``). Holds whether tracking is on, the public Pixel ID (also
+the Conversions API dataset ID), whether server events are on, and an optional
+Test Event Code. Nothing here is secret: the Conversions API access token lives
+only in the server environment (``META_CAPI_ACCESS_TOKEN``).
 """
 
 from __future__ import annotations
@@ -25,6 +25,13 @@ class MetaSettings(Base):
     )
     # The public Pixel ID (digits only). Safe to expose to browsers.
     pixel_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Server events (Conversions API) switch.
+    server_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # From Events Manager > Test events; for checking the setup only (events sent
+    # with it still count, so clear it after testing).
+    test_event_code: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -40,5 +47,9 @@ class MetaSettings(Base):
         CheckConstraint(
             "pixel_id IS NULL OR pixel_id ~ '^[0-9]{1,32}$'",
             name="ck_meta_settings_pixel_id_digits",
+        ),
+        CheckConstraint(
+            "test_event_code IS NULL OR test_event_code ~ '^[A-Za-z0-9_-]{1,64}$'",
+            name="ck_meta_settings_test_event_code",
         ),
     )

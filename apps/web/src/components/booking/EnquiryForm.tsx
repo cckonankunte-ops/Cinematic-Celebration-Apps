@@ -3,7 +3,8 @@ import { ApiError, publicApi, type EnquiryIn, type Location } from '../../lib/ap
 import { todayIsoInIST } from '../../lib/formatters';
 import { readLanding } from '../../lib/landing';
 import { isValidIndianMobile, telHref } from '../../lib/phone';
-import { randomId, trackLead } from '../../lib/tracking/events';
+import { trackLead } from '../../lib/tracking/events';
+import { readMetaContext } from '../../lib/tracking/meta-context';
 
 /**
  * Shared enquiry form (lead-crm R3): the homepage quick enquiry and the
@@ -97,11 +98,13 @@ export default function EnquiryForm({
         email: showEmail ? email.trim() || undefined : undefined,
         website: website || undefined,
         attribution: readLanding(),
+        meta: readMetaContext(),
       });
       const branch = locations.find((l) => String(l.id) === locationId) ?? null;
-      // A real person asked us to call. A filled honeypot is a bot: no Lead.
+      // A real person asked us to call: fire the Lead with the API's id (the
+      // server sends the same one). A filled honeypot is a bot: no Lead.
       if (!website) {
-        void trackLead(`enquiry-${randomId()}`);
+        void trackLead(res.lead_event_id);
       }
       setDone({ message: res.message, branch });
     } catch (err) {

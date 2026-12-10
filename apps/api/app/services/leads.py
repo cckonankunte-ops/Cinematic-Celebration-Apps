@@ -79,6 +79,8 @@ from app.schemas.lead import (
     LeadUpdate,
     WebsiteLeadIn,
 )
+from app.schemas.meta_tracking import MetaIn
+from app.services import meta_tracking
 from app.services.lead_channel import (
     Attribution,
     clean_attribution,
@@ -86,6 +88,7 @@ from app.services.lead_channel import (
     host_of,
     manual_channel,
 )
+from app.services.meta_tracking import RequestContext
 
 log = get_logger("app.services.leads")
 
@@ -446,7 +449,11 @@ def _correct_phone(db: Session, lead: Lead, phone: str, *, now: datetime) -> tup
 
 
 def capture_website_lead(
-    db: Session, data: WebsiteLeadIn, *, now: datetime | None = None
+    db: Session,
+    data: WebsiteLeadIn,
+    *,
+    now: datetime | None = None,
+    request: RequestContext | None = None,
 ) -> str:
     """Booking wizard Step 1 (R2.2, R2.3, R2.7). Returns the raw Lead_Token."""
     now = now or _utcnow()
@@ -467,6 +474,10 @@ def capture_website_lead(
             # Our own lead takes the new details; another lead only fills gaps.
             if value is not None and (same_lead or getattr(target, name) is None):
                 setattr(target, name, value)
+        # Same person editing Step 1: keep the Lead id, queue nothing new.
+        meta_tracking.track_website_lead(
+            db, target, meta=data.meta, request=request, queue_event=False
+        )
         if same_lead:
             db.commit()
             assert data.lead_token is not None
@@ -487,8 +498,17 @@ def capture_website_lead(
     )
     lead, _ = _find_or_create_lead(db, new, now=now, attach_to_booked=False)
     token = _set_token(db, lead)
+    meta_tracking.track_website_lead(db, lead, meta=data.meta, request=request)
     db.commit()
     return token
+
+
+def lead_event_id_for_token(db: Session, token: str) -> str | None:
+    """The Lead id of the lead behind a Step 1 token (for the browser pixel)."""
+    lead = db.execute(
+        select(Lead).where(Lead.lead_token_hash == hash_token(token))
+    ).scalar_one_or_none()
+    return lead.meta_lead_event_id if lead is not None else None
 
 
 def _store_enquiry(
@@ -504,7 +524,11 @@ def _store_enquiry(
     attribution_in: AttributionIn | None,
     extra_note: str | None,
     now: datetime,
-) -> None:
+    meta: MetaIn | None = None,
+    request: RequestContext | None = None,
+    track: bool = False,
+) -> str | None:
+    """Save an enquiry as a lead; returns its Meta Lead id when ``track``."""
     attribution = clean_attribution(attribution_in, own_hosts=_own_hosts())
     new = _NewLead(
         location_id=location_id,
@@ -520,15 +544,30 @@ def _store_enquiry(
     parts = [p for p in (message, email_line, extra_note) if p]
     if parts:
         _add_activity(db, lead, "note", text="\n".join(parts)[:TEXT_MAX], now=now)
+    lead_event_id = (
+        meta_tracking.track_website_lead(db, lead, meta=meta, request=request, email=email)
+        if track
+        else None
+    )
     db.commit()
+    return lead_event_id
 
 
-def create_enquiry_lead(db: Session, data: EnquiryIn, *, now: datetime | None = None) -> None:
-    """Homepage / contact page enquiry (R3.2, R3.3, R3.7)."""
+def create_enquiry_lead(
+    db: Session,
+    data: EnquiryIn,
+    *,
+    now: datetime | None = None,
+    request: RequestContext | None = None,
+) -> str | None:
+    """Homepage / contact page enquiry (R3.2, R3.3, R3.7).
+
+    Returns the Meta Lead id for the browser pixel; None for a bot (honeypot).
+    """
     if data.website:  # honeypot filled -> pretend success, store nothing
-        return
+        return None
     _location_or_422(db, data.location_id)
-    _store_enquiry(
+    return _store_enquiry(
         db,
         location_id=data.location_id,
         phone=data.phone,
@@ -540,6 +579,9 @@ def create_enquiry_lead(db: Session, data: EnquiryIn, *, now: datetime | None = 
         attribution_in=data.attribution,
         extra_note=None,
         now=now or _utcnow(),
+        meta=data.meta,
+        request=request,
+        track=True,
     )
 
 

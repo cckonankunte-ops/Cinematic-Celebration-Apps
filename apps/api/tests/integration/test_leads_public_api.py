@@ -78,8 +78,10 @@ def test_step1_returns_token_and_second_call_updates_same_lead(
     loc_id = _branch(db)
     first = _post(client, "/leads", {"location_id": loc_id, "phone": "+91 98765 43210"})
     assert first.status_code == 201, first.text
-    assert set(first.json()) == {"lead_token"}
+    assert set(first.json()) == {"lead_token", "lead_event_id"}
     token = first.json()["lead_token"]
+    lead_event_id = first.json()["lead_event_id"]
+    assert lead_event_id.startswith("lead-")
 
     second = _post(
         client,
@@ -87,7 +89,8 @@ def test_step1_returns_token_and_second_call_updates_same_lead(
         {"location_id": loc_id, "phone": PHONE, "lead_token": token, "name": NAME, "guests": 4},
     )
     assert second.status_code == 201
-    assert second.json() == {"lead_token": token}
+    # Same person, same Lead id (the browser must not count a second Lead).
+    assert second.json() == {"lead_token": token, "lead_event_id": lead_event_id}
 
     leads = _leads(db)
     assert len(leads) == 1
@@ -105,7 +108,8 @@ def test_step1_phone_change_corrects_the_same_lead(client: TestClient, db: Sessi
         client, "/leads", {"location_id": loc_id, "phone": "9487576275", "lead_token": token}
     )
     assert again.status_code == 201
-    assert again.json() == {"lead_token": token}
+    assert again.json()["lead_token"] == token
+    assert again.json()["lead_event_id"].startswith("lead-")
 
     leads = _leads(db)
     assert [(lead.phone, lead.status) for lead in leads] == [("9487576275", "new")]
@@ -164,7 +168,7 @@ def test_step1_phone_change_to_number_with_open_lead_continues_there(
         "/leads",
         {"location_id": loc_id, "phone": "9487576275", "lead_token": new_token},
     )
-    assert third.json() == {"lead_token": new_token}
+    assert third.json()["lead_token"] == new_token
     assert sum(1 for lead in _leads(db) if lead.status == "new") == 1
 
 
@@ -219,9 +223,10 @@ def test_enquiry_creates_lead_with_note(client: TestClient, db: Session) -> None
         ),
     )
     assert resp.status_code == 201, resp.text
-    assert set(resp.json()) == {"message"}
+    assert set(resp.json()) == {"message", "lead_event_id"}
 
     lead = _leads(db)[0]
+    assert resp.json()["lead_event_id"] == lead.meta_lead_event_id
     assert (lead.source, lead.status, lead.channel) == ("homepage_form", "new", "google_ads")
     assert any("Anniversary on Friday" in n and "p@example.com" in n for n in _notes(db, lead.id))
 
@@ -233,7 +238,11 @@ def test_enquiry_honeypot_returns_success_and_stores_nothing(
     real = _post(client, "/enquiries", _enquiry(loc_id, phone="9123456780"))
     bot = _post(client, "/enquiries", _enquiry(loc_id, website="http://spam.example"))
     assert bot.status_code == 201
-    assert bot.json() == real.json()
+    # Same shape and message; no Lead id, so the browser sends Meta no fake Lead.
+    assert set(bot.json()) == set(real.json())
+    assert bot.json()["message"] == real.json()["message"]
+    assert real.json()["lead_event_id"] is not None
+    assert bot.json()["lead_event_id"] is None
     assert [lead.phone for lead in _leads(db)] == ["9123456780"]
 
 

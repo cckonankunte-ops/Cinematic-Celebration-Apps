@@ -24,6 +24,7 @@ from app.models.booking import Booking
 from app.models.booking_event import BookingEvent
 from app.models.payment import Payment
 from app.schemas.payment import DerivedAmounts, PaymentCreate, PaymentRead
+from app.services import meta_tracking
 from app.services.events import write_booking_event
 
 
@@ -113,6 +114,9 @@ def record_payment(
             "amount_paise": data.amount_paise,
         },
     )
+    # Meta ads: the first payment staff record on a website booking (for example a
+    # manual UPI advance) is its one Purchase; later payments are a no-op.
+    meta_tracking.track_purchase(db, booking, payment)
     db.commit()
     db.refresh(payment)
     return payment

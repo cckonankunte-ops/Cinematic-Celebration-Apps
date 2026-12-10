@@ -193,6 +193,9 @@ class Lead(Base, TimestampMixin):
     )
     # SHA-256 hex of the Lead_Token; the raw token is never stored.
     lead_token_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Meta ads: this lead's one Lead event id ("lead-<32 hex>"), set the first time
+    # the lead comes from the website and never changed. Random, no personal data.
+    meta_lead_event_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Enquiry details (all optional).
     preferred_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -259,6 +262,7 @@ class Lead(Base, TimestampMixin):
         ),
         Index("uq_leads_booking_id", "booking_id", unique=True),
         Index("uq_leads_lead_token_hash", "lead_token_hash", unique=True),
+        Index("uq_leads_meta_lead_event_id", "meta_lead_event_id", unique=True),
         # R6.4: at most one pre-booking open lead per (branch, phone), race-safe.
         Index(
             "uq_leads_prebooking_phone",

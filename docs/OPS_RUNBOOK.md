@@ -450,6 +450,86 @@ before you have settled the extra payment.
 
 ---
 
+## 10. Meta server events (Conversions API)
+
+The API sends Lead and Purchase to Meta from an outbox table (`meta_events`), via a
+cron job. Owner steps (creating the token, Test Event Code, reading deduplication)
+are in `docs/META_TRACKING.md`.
+
+### Deploy (migration `0030`)
+
+```bash
+cd ~/Cinematic-Celebration-Apps && git pull && cd deploy
+# 1. Back up first
+docker compose --env-file ../.env exec -T postgres pg_dump -U cinematic -d cinematic -Fc > ~/pre_0030_$(date +%F).dump
+ls -lh ~/pre_0030_*.dump             # must be a real size, not 0
+# 2. Build, migrate with the new image, then switch
+docker compose --env-file ../.env build api
+docker compose --env-file ../.env run --rm api alembic upgrade head
+docker compose --env-file ../.env run --rm api alembic current       # expect 0030 (head)
+docker compose --env-file ../.env up -d api
+sleep 10 && curl -fsS https://api.cinematiccelebration.in/healthz
+```
+
+The migration only adds tables and columns with defaults; server events stay off
+until switched on in admin. Rollback: `git checkout <previous commit>`, rebuild,
+`up -d api` (no downgrade needed). `alembic downgrade 0029` drops the Meta tables.
+
+### `META_CAPI_ACCESS_TOKEN`
+
+- **Set:** add `META_CAPI_ACCESS_TOKEN=<token>` to `~/Cinematic-Celebration-Apps/.env`
+  (edit with `nano`, never `echo` it into the shell history), then:
+
+  ```bash
+  cd ~/Cinematic-Celebration-Apps/deploy
+  docker compose --env-file ../.env up -d --force-recreate api
+  grep -c '^META_CAPI_ACCESS_TOKEN=.' ../.env    # 1 = set (prints no value)
+  ```
+
+  Admin **Meta Ads** then shows "Access token: set on the server". Press **Test
+  connection**.
+- **Rotate:** generate a new token in Events Manager, replace the value, recreate
+  the API as above, press **Test connection**.
+- **Remove:** delete the line, recreate the API. Nothing more is sent and the server
+  switch cannot be turned on. Waiting events stay queued; any older than about 7
+  days are marked failed (`too_old`) and never sent.
+
+Optional settings (defaults are fine): `META_GRAPH_API_VERSION` (`v27.0`),
+`META_BATCH_SIZE` (20), `META_MAX_ATTEMPTS` (8), `META_REQUEST_TIMEOUT_SECONDS` (10).
+
+### Cron line
+
+Add next to the `expire_pending` line (`crontab -e`; copy that line's path and log
+folder exactly, only the job name and log file change):
+
+```cron
+* * * * * cd /home/deploy/Cinematic-Celebration-Apps/deploy && /usr/bin/docker compose --env-file ../.env exec -T api python -m app.jobs.deliver_meta_events >> /var/log/cc/meta.log 2>&1
+```
+
+It exits at once while server events are off. Run it by hand:
+
+```bash
+cd ~/Cinematic-Celebration-Apps/deploy && docker compose --env-file ../.env exec -T api python -m app.jobs.deliver_meta_events
+```
+
+### When something looks wrong
+
+- `tail -n 20 /var/log/cc/meta.log`: each run logs `meta_delivery_completed` with
+  `skipped_reason` (`server_events_off`, `no_token`) or the counts sent, retrying and
+  failed. Each attempt logs `meta_event_attempt` with the event name, id, status and
+  HTTP status. No token, IP, phone or email is ever logged.
+- Everything failing with HTTP 400/401/403: the token is wrong, expired or for
+  another dataset. Rotate it.
+- Waiting keeps growing: check the cron line is installed (`crontab -l`) and that
+  the log shows runs every minute.
+- Quick counts (read-only):
+
+  ```bash
+  docker compose --env-file ../.env exec -T postgres psql -U cinematic -d cinematic -c "select event_name, status, count(*) from meta_events where created_at > now() - interval '7 days' group by 1, 2 order by 1, 2;"
+  ```
+
+---
+
 ## Notes
 
 - Always include `--env-file ../.env`.

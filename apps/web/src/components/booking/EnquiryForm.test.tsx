@@ -167,7 +167,9 @@ describe('QuickEnquiry Meta tracking', () => {
 
   it('reports one Lead when an enquiry is saved, with no personal details', async () => {
     const lead = vi.spyOn(events, 'trackLead').mockResolvedValue(true);
-    vi.spyOn(publicApi, 'submitEnquiry').mockResolvedValue({ message: 'Thanks!' });
+    const submit = vi
+      .spyOn(publicApi, 'submitEnquiry')
+      .mockResolvedValue({ message: 'Thanks!', lead_event_id: 'lead-abc' });
     render(<QuickEnquiry />);
     await ready();
 
@@ -175,8 +177,26 @@ describe('QuickEnquiry Meta tracking', () => {
     fireEvent.click(screen.getByRole('button', { name: /call back/i }));
 
     await waitFor(() => expect(lead).toHaveBeenCalledTimes(1));
-    expect(lead.mock.calls[0][0]).toMatch(/^enquiry-/);
+    // The browser uses the server's Lead id, so Meta keeps one of the two.
+    expect(lead.mock.calls[0][0]).toBe('lead-abc');
     expect(JSON.stringify(lead.mock.calls)).not.toMatch(/Asha|98765/);
+    // Browser details go with the enquiry; no contact details inside them.
+    const meta = submit.mock.calls[0][0].meta;
+    expect(meta?.source_url).toBeTruthy();
+    expect(JSON.stringify(meta)).not.toMatch(/Asha|98765/);
+  });
+
+  it('passes on a missing Lead id, so no Lead is fired', async () => {
+    const lead = vi.spyOn(events, 'trackLead').mockResolvedValue(false);
+    vi.spyOn(publicApi, 'submitEnquiry').mockResolvedValue({ message: 'Thanks!', lead_event_id: null });
+    render(<QuickEnquiry />);
+    await ready();
+
+    fillValid();
+    fireEvent.click(screen.getByRole('button', { name: /call back/i }));
+
+    await waitFor(() => expect(lead).toHaveBeenCalledTimes(1));
+    expect(lead.mock.calls[0][0]).toBeNull();
   });
 
   it('reports no Lead when the enquiry fails', async () => {
