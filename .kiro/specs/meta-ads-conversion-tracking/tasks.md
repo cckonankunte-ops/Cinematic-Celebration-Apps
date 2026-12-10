@@ -104,8 +104,21 @@ migration `0030`. Each task ends with `ruff`, `pytest`, `eslint` and `vitest` cl
       head` once. Done: migration down and up, then a full `upgrade head` on an empty
       database; Lead and Purchase (INR 500) deduplicated; a second payment queued
       nothing (one `Purchase` row in `meta_events`, tied to the first payment)
-- [ ] 10. Go live: backup, migrate to `0030`, token in the server `.env`, cron line,
+- [x] 10. Go live: backup, migrate to `0030`, token in the server `.env`, cron line,
       switch on, clear the Test Event Code, watch deduplication for a few days
+  - [x] 10.1 Live 10 Dec 2026: PR #32 merged; migration `0030` applied; token in the
+        droplet `.env`; `deliver_meta_events` cron line installed; server events on
+  - [x] 10.2 With a Test Event Code, a live enquiry showed in Test events as Browser
+        plus Server Lead, deduplicated; the code was then cleared and the next real
+        Lead was sent (HTTP 200, `status=sent`)
+  - [ ] 10.3 Still to watch: the first real online payment (one Purchase, right
+        amount, deduplicated with the browser), and Events Manager Overview after a
+        day or two (Browser plus Server for Lead, deduplication rate)
+
+Known, accepted for now: **Test connection** shows "Missing Permission" (HTTP 400)
+because the Events Manager token can send events but cannot read the dataset. Sending
+works (every event returned 200). Next change: word this case as "Token can send
+events but cannot read the dataset", so it does not look like a fault.
 
 ## Part 3: monitoring, not started
 
