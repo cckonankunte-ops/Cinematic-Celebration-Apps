@@ -34,6 +34,8 @@ const image = ogImage ?? new URL('/og-default.png', Astro.site).toString();
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content="index, follow" />
+    <!-- Meta Business domain verification (public value, not a secret). -->
+    <meta name="facebook-domain-verification" content="az0u6jpi6td3o9g2zpgvpgmarubyza" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
