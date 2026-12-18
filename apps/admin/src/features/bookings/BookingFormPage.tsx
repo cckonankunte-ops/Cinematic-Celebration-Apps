@@ -21,6 +21,7 @@ import {
   useUpdateBooking,
   type CreateBookingBody,
 } from './booking-queries';
+import { withRemovedAddons } from './booking-clear';
 import type { BookingCreateInput, BookingCreateValues } from './booking-schema';
 import { readLeadPrefill } from './lead-prefill';
 import type { BookingRead } from './types';
@@ -228,7 +229,9 @@ function EditBooking({ bookingId }: { bookingId: number }): JSX.Element {
     try {
       // Advance-on-create is a create-only concern; never send advance fields
       // on edit (the edit flow uses PaymentHistory/record-payment instead).
-      await updateBooking.mutateAsync(toApiMoney(values));
+      // "None" for the cake or occasion must be sent as an explicit remove (0);
+      // an empty field alone means "keep" to the API.
+      await updateBooking.mutateAsync(withRemovedAddons(toApiMoney(values), booking));
       navigate('/bookings');
     } catch (err) {
       setServerError(err instanceof ApiError ? err.message : 'Failed to save changes.');

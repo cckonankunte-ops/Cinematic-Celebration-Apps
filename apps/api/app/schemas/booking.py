@@ -373,8 +373,9 @@ class BookingUpdate(BaseModel):
     slot_id: int | None = None
     start_time: time | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
-    occasion_id: int | None = None
-    cake_id: int | None = None
+    # None = unchanged; 0 = remove the occasion / the cake; otherwise set it.
+    occasion_id: int | None = Field(default=None, ge=0)
+    cake_id: int | None = Field(default=None, ge=0)
     cake_weight_half_kg: int | None = Field(default=None, ge=1)
     special_decor: list[DecorSelectionIn] | None = None
     combos: list[ComboSelectionIn] | None = None

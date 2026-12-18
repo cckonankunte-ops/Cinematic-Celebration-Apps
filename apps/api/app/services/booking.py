@@ -1354,7 +1354,11 @@ def update_booking(
             elif item.kind == "combo":
                 current_combos.append(ComboSelectionIn(id=item.item_id))
 
-        cake_id = data.cake_id if data.cake_id is not None else current_cake_id
+        # None = keep the current cake; 0 = remove it; otherwise use the new one.
+        if data.cake_id is None:
+            cake_id = current_cake_id
+        else:
+            cake_id = data.cake_id or None
         special_decor = (
             data.special_decor if data.special_decor is not None else current_decor
         )
@@ -1462,7 +1466,8 @@ def update_booking(
             )
 
     if data.occasion_id is not None:
-        booking.occasion_id = data.occasion_id
+        # 0 = remove the occasion (a real id is always >= 1).
+        booking.occasion_id = data.occasion_id or None
     if data.booking_name is not None:
         booking.booking_name = data.booking_name
     if data.phone is not None:
