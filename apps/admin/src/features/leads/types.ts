@@ -77,6 +77,8 @@ export interface AttributionSummary {
   utm_source: string | null;
   utm_medium: string | null;
   utm_campaign: string | null;
+  utm_content: string | null;
+  utm_term: string | null;
   landing_path: string | null;
   referrer_domain: string | null;
   has_fbclid: boolean;

@@ -307,7 +307,8 @@ export function LeadDetailPage(): JSX.Element {
   const branchName = branch?.name ?? 'our branch';
   const a = l.attribution;
   const hasAttribution =
-    a.utm_source || a.utm_medium || a.utm_campaign || a.landing_path || a.referrer_domain ||
+    a.utm_source || a.utm_medium || a.utm_campaign || a.utm_content || a.utm_term ||
+    a.landing_path || a.referrer_domain ||
     a.has_fbclid || a.has_gclid;
 
   const createBooking = (): void => {
@@ -395,6 +396,8 @@ export function LeadDetailPage(): JSX.Element {
               {a.utm_source && <Detail label="utm_source">{a.utm_source}</Detail>}
               {a.utm_medium && <Detail label="utm_medium">{a.utm_medium}</Detail>}
               {a.utm_campaign && <Detail label="utm_campaign">{a.utm_campaign}</Detail>}
+              {a.utm_content && <Detail label="utm_content">{a.utm_content}</Detail>}
+              {a.utm_term && <Detail label="utm_term">{a.utm_term}</Detail>}
               {a.landing_path && <Detail label="Landing page">{a.landing_path}</Detail>}
               {a.referrer_domain && <Detail label="Referrer">{a.referrer_domain}</Detail>}
               {(a.has_fbclid || a.has_gclid) && (

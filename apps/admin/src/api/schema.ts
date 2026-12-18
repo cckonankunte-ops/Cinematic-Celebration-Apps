@@ -2102,10 +2102,14 @@ export interface components {
             referrer_domain: string | null;
             /** Utm Campaign */
             utm_campaign: string | null;
+            /** Utm Content */
+            utm_content: string | null;
             /** Utm Medium */
             utm_medium: string | null;
             /** Utm Source */
             utm_source: string | null;
+            /** Utm Term */
+            utm_term: string | null;
         };
         /** AvailableSlotsRequest */
         AvailableSlotsRequest: {
