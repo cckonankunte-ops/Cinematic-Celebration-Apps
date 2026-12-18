@@ -36,3 +36,15 @@ export function withRemovedAddons<T extends object>(
   }
   return next;
 }
+
+/**
+ * The form value for a Cake or Occasion `<select>`: the chosen id, or `''` for "None".
+ *
+ * Never `undefined`: React Hook Form treats `undefined` as "not set" and shows the
+ * field's original default again (the booking's old cake), so "None" would not stick on
+ * screen even though the form value was empty. The booking schema turns `''` into
+ * "no value", so a "None" is still sent as nothing.
+ */
+export function idFromSelect(raw: string): number | '' {
+  return raw === '' ? '' : Number(raw);
+}

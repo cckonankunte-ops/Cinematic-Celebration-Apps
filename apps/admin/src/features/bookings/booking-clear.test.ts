@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { REMOVE_ADDON, withRemovedAddons } from './booking-clear';
+import { bookingCreateSchema } from './booking-schema';
+import { REMOVE_ADDON, idFromSelect, withRemovedAddons } from './booking-clear';
 
 const withCake = {
   occasion_id: null,
@@ -53,5 +54,48 @@ describe('withRemovedAddons', () => {
     const body = { people: 2 };
     withRemovedAddons(body, withCake);
     expect(body).toEqual({ people: 2 });
+  });
+});
+
+describe('idFromSelect', () => {
+  it('gives the id as a number for a chosen option', () => {
+    expect(idFromSelect('12')).toBe(12);
+  });
+
+  it('gives an empty string, never undefined, for "None"', () => {
+    // undefined would make the form show the field's original default again.
+    expect(idFromSelect('')).toBe('');
+  });
+
+  it('is still read as "no cake" and "no occasion" when the form is saved', () => {
+    const parsed = bookingCreateSchema.parse({
+      location_id: 1,
+      plan_id: 3,
+      slot_id: 7,
+      booking_date: '2025-12-25',
+      booking_name: 'Priya S',
+      phone: '9876543210',
+      people: 4,
+      cake_id: idFromSelect(''),
+      occasion_id: idFromSelect(''),
+    });
+    expect(parsed.cake_id).toBeUndefined();
+    expect(parsed.occasion_id).toBeUndefined();
+  });
+
+  it('keeps a chosen cake and occasion when the form is saved', () => {
+    const parsed = bookingCreateSchema.parse({
+      location_id: 1,
+      plan_id: 3,
+      slot_id: 7,
+      booking_date: '2025-12-25',
+      booking_name: 'Priya S',
+      phone: '9876543210',
+      people: 4,
+      cake_id: idFromSelect('5'),
+      occasion_id: idFromSelect('2'),
+    });
+    expect(parsed.cake_id).toBe(5);
+    expect(parsed.occasion_id).toBe(2);
   });
 });

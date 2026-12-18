@@ -30,6 +30,7 @@ import {
   type BookingCreateInput,
   type BookingCreateValues,
 } from './booking-schema';
+import { idFromSelect } from './booking-clear';
 import { usePreviewBooking, type AdminPreviewBody } from './booking-queries';
 import {
   useCakes,
@@ -724,9 +725,7 @@ export function BookingForm({
                 ref={field.ref}
                 value={typeof field.value === 'number' ? field.value : ''}
                 onBlur={field.onBlur}
-                onChange={(e) =>
-                  field.onChange(e.target.value === '' ? undefined : Number(e.target.value))
-                }
+                onChange={(e) => field.onChange(idFromSelect(e.target.value))}
               >
                 <option value="">None</option>
                 {occasions.data?.map((o) => (
@@ -751,9 +750,7 @@ export function BookingForm({
                 ref={field.ref}
                 value={typeof field.value === 'number' ? field.value : ''}
                 onBlur={field.onBlur}
-                onChange={(e) =>
-                  field.onChange(e.target.value === '' ? undefined : Number(e.target.value))
-                }
+                onChange={(e) => field.onChange(idFromSelect(e.target.value))}
               >
                 <option value="">None</option>
                 {cakes.data?.map((c) => (
