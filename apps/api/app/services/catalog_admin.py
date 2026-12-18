@@ -490,6 +490,7 @@ def create_user(db: Session, data: dict[str, object]) -> User:
         password_hash=hash_password(str(data["password"])),
         role_id=_role_id(db, role_name),
         location_id=data.get("location_id"),  # type: ignore[arg-type]
+        can_view_past_bookings=bool(data.get("can_view_past_bookings", False)),
     )
     db.add(user)
     db.commit()
@@ -512,6 +513,8 @@ def update_user(db: Session, user_id: int, data: dict[str, object]) -> User:
         user.location_id = data["location_id"]  # type: ignore[assignment]
     if "is_active" in data:
         user.is_active = bool(data["is_active"])
+    if data.get("can_view_past_bookings") is not None:
+        user.can_view_past_bookings = bool(data["can_view_past_bookings"])
     db.commit()
     db.refresh(user)
     return user
@@ -705,6 +708,7 @@ def to_user_admin_read(db: Session, user: User) -> UserAdminRead:
         role=role_name(db, user.role_id),
         location_id=user.location_id,
         is_active=user.is_active,
+        can_view_past_bookings=user.can_view_past_bookings,
     )
 
 

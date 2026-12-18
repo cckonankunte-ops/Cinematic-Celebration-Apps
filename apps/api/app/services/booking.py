@@ -96,6 +96,11 @@ _IST = ZoneInfo("Asia/Kolkata")
 _MAX_REFERENCE_ATTEMPTS = 5
 
 
+def can_view_past_bookings(role: str, allowed: bool) -> bool:
+    """Admins always may; everyone else only when an admin allowed it for them."""
+    return role == "admin" or allowed
+
+
 def _today_ist() -> date:
     """Return today's date in Asia/Kolkata (booking dates are IST)."""
     return datetime.now(_IST).date()
@@ -1354,7 +1359,11 @@ def update_booking(
             elif item.kind == "combo":
                 current_combos.append(ComboSelectionIn(id=item.item_id))
 
-        cake_id = data.cake_id if data.cake_id is not None else current_cake_id
+        # None = keep the current cake; 0 = remove it; otherwise use the new one.
+        if data.cake_id is None:
+            cake_id = current_cake_id
+        else:
+            cake_id = data.cake_id or None
         special_decor = (
             data.special_decor if data.special_decor is not None else current_decor
         )
@@ -1462,7 +1471,8 @@ def update_booking(
             )
 
     if data.occasion_id is not None:
-        booking.occasion_id = data.occasion_id
+        # 0 = remove the occasion (a real id is always >= 1).
+        booking.occasion_id = data.occasion_id or None
     if data.booking_name is not None:
         booking.booking_name = data.booking_name
     if data.phone is not None:
@@ -1844,8 +1854,9 @@ def list_bookings(
     """Search/list bookings for a location, paginated. Returns (items, total).
 
     Includes both slot-mode and open-mode bookings (LEFT join on slot). Staff are
-    restricted to their location. Rejected bookings are excluded unless a status
-    filter is given explicitly. Text search (>=3 chars) matches the chosen field
+    restricted to their location, and to today and later unless they may view past
+    bookings (see ``can_view_past_bookings``). Rejected bookings are excluded unless
+    a status filter is given explicitly. Text search (>=3 chars) matches the chosen field
     (or any field); phone is matched digits-only. Date: none=all, one=that day,
     both=inclusive range (swapped if reversed). Ordered newest-date first.
     """
@@ -1854,6 +1865,13 @@ def list_bookings(
     offset = max(0, int(offset))
 
     conds = [Booking.location_id == location_id]
+
+    # Without past-booking access (anyone but an admin whose flag is off) the list
+    # never goes before today (IST). This is one extra condition on top of any date
+    # filter and the text search, so a past day, a range that starts in the past,
+    # and "no dates at all" are all cut at today; a past-only filter is empty.
+    if not can_view_past_bookings(actor.role, actor.can_view_past_bookings):
+        conds.append(Booking.booking_date >= _today_ist())
 
     # Date range: legacy `on` maps to a single-day range when the new params are
     # unset; one bound = that day; both = inclusive (swap if reversed).

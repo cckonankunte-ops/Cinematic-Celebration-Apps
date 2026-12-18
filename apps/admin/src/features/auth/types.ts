@@ -12,4 +12,10 @@ export interface AuthUser {
   username: string;
   role: UserRole;
   location_id: number | null;
+  /**
+   * The effective permission, decided by the API: always true for admins; for staff
+   * and receptionists the checkbox an admin set. Only decides what the Bookings
+   * page offers; the API enforces it.
+   */
+  can_view_past_bookings: boolean;
 }

@@ -24,6 +24,8 @@ export interface UserAdminRead {
   role: string;
   location_id: number | null;
   is_active: boolean;
+  /** Staff and receptionists may open past dates in Bookings. Admins always can. */
+  can_view_past_bookings: boolean;
 }
 
 export interface UserCreateBody {
@@ -31,6 +33,7 @@ export interface UserCreateBody {
   password: string;
   role: UserRole;
   location_id: number | null;
+  can_view_past_bookings?: boolean;
 }
 
 export type UserUpdateBody = Partial<{
@@ -39,6 +42,7 @@ export type UserUpdateBody = Partial<{
   role: UserRole;
   location_id: number | null;
   is_active: boolean;
+  can_view_past_bookings: boolean;
 }>;
 
 export function useUsers(): UseQueryResult<UserAdminRead[]> {
