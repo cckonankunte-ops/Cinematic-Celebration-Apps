@@ -528,6 +528,20 @@ cd ~/Cinematic-Celebration-Apps/deploy && docker compose --env-file ../.env exec
   docker compose --env-file ../.env exec -T postgres psql -U cinematic -d cinematic -c "select event_name, status, count(*) from meta_events where created_at > now() - interval '7 days' group by 1, 2 order by 1, 2;"
   ```
 
+- Events per day and status, all time (read-only). Use this to check the count on
+  the Meta Ads page:
+
+  ```bash
+  docker compose --env-file ../.env exec -T postgres psql -U cinematic -d cinematic -c "select date(created_at at time zone 'Asia/Kolkata') as day, status, count(*) from meta_events group by 1, 2 order by 1, 2;"
+  ```
+
+  The **Server events: last 7 days** panel on the Meta Ads page is a rolling window:
+  it counts events queued in the last 7 days, measured from the moment you open the
+  page. So the number falls as older events age out (it is not a running total).
+  Every event stays in the table; only the stored payload is cleared, after 90 days.
+  The days inside the last 7 days should add up to what the page shows; any `failed`
+  or `pending` rows that stay for more than a few minutes need the checks above.
+
 ---
 
 ## 11. Past bookings access for staff and receptionists
