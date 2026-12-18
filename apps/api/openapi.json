@@ -1099,6 +1099,17 @@
             ],
             "title": "Utm Campaign"
           },
+          "utm_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utm Content"
+          },
           "utm_medium": {
             "anyOf": [
               {
@@ -1120,12 +1131,25 @@
               }
             ],
             "title": "Utm Source"
+          },
+          "utm_term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utm Term"
           }
         },
         "required": [
           "utm_source",
           "utm_medium",
           "utm_campaign",
+          "utm_content",
+          "utm_term",
           "landing_path",
           "referrer_domain",
           "has_fbclid",
