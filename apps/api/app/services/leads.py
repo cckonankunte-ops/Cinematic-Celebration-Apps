@@ -964,6 +964,8 @@ def to_lead_read(
             utm_source=lead.utm_source,
             utm_medium=lead.utm_medium,
             utm_campaign=lead.utm_campaign,
+            utm_content=lead.utm_content,
+            utm_term=lead.utm_term,
             landing_path=lead.landing_path,
             referrer_domain=host_of(lead.referrer),
             has_fbclid=lead.fbclid is not None,

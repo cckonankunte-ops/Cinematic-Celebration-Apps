@@ -66,6 +66,8 @@ function lead(overrides: Partial<LeadRead>): LeadRead {
       utm_source: null,
       utm_medium: null,
       utm_campaign: null,
+      utm_content: null,
+      utm_term: null,
       landing_path: null,
       referrer_domain: null,
       has_fbclid: false,

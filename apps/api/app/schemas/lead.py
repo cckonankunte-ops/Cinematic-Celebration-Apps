@@ -234,6 +234,8 @@ class AttributionSummary(BaseModel):
     utm_source: str | None
     utm_medium: str | None
     utm_campaign: str | None
+    utm_content: str | None
+    utm_term: str | None
     landing_path: str | None
     referrer_domain: str | None
     has_fbclid: bool
