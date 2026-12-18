@@ -2022,6 +2022,7 @@
           "cake_id": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -2199,6 +2200,7 @@
           "occasion_id": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -3687,6 +3689,11 @@
       },
       "CurrentUserRead": {
         "properties": {
+          "can_view_past_bookings": {
+            "default": false,
+            "title": "Can View Past Bookings",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -8234,6 +8241,10 @@
       },
       "UserAdminRead": {
         "properties": {
+          "can_view_past_bookings": {
+            "title": "Can View Past Bookings",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -8267,13 +8278,19 @@
           "username",
           "role",
           "location_id",
-          "is_active"
+          "is_active",
+          "can_view_past_bookings"
         ],
         "title": "UserAdminRead",
         "type": "object"
       },
       "UserCreate": {
         "properties": {
+          "can_view_past_bookings": {
+            "default": false,
+            "title": "Can View Past Bookings",
+            "type": "boolean"
+          },
           "location_id": {
             "anyOf": [
               {
@@ -8317,6 +8334,17 @@
       },
       "UserUpdate": {
         "properties": {
+          "can_view_past_bookings": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can View Past Bookings"
+          },
           "is_active": {
             "anyOf": [
               {

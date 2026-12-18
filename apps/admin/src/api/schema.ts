@@ -2977,6 +2977,11 @@ export interface components {
         };
         /** CurrentUserRead */
         CurrentUserRead: {
+            /**
+             * Can View Past Bookings
+             * @default false
+             */
+            can_view_past_bookings: boolean;
             /** Id */
             id: number;
             /** Location Id */
@@ -4585,6 +4590,8 @@ export interface components {
         };
         /** UserAdminRead */
         UserAdminRead: {
+            /** Can View Past Bookings */
+            can_view_past_bookings: boolean;
             /** Id */
             id: number;
             /** Is Active */
@@ -4598,6 +4605,11 @@ export interface components {
         };
         /** UserCreate */
         UserCreate: {
+            /**
+             * Can View Past Bookings
+             * @default false
+             */
+            can_view_past_bookings: boolean;
             /** Location Id */
             location_id?: number | null;
             /** Password */
@@ -4612,6 +4624,8 @@ export interface components {
         };
         /** UserUpdate */
         UserUpdate: {
+            /** Can View Past Bookings */
+            can_view_past_bookings?: boolean | null;
             /** Is Active */
             is_active?: boolean | null;
             /** Location Id */
