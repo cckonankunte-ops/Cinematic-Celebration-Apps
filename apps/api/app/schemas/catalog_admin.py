@@ -323,6 +323,8 @@ class UserCreate(BaseModel):
     # receptionist = staff + the lead CRM (see app.core.security roles).
     role: Literal["admin", "staff", "receptionist"]
     location_id: int | None = None
+    # Staff and receptionists: may open past dates in the Bookings page. Off by default.
+    can_view_past_bookings: bool = False
 
 
 class UserUpdate(BaseModel):
@@ -331,6 +333,7 @@ class UserUpdate(BaseModel):
     role: Literal["admin", "staff", "receptionist"] | None = None
     location_id: int | None = None
     is_active: bool | None = None
+    can_view_past_bookings: bool | None = None
 
 
 class UserAdminRead(BaseModel):
@@ -339,6 +342,7 @@ class UserAdminRead(BaseModel):
     role: str
     location_id: int | None
     is_active: bool
+    can_view_past_bookings: bool
 
 
 # --- Plan gallery ---

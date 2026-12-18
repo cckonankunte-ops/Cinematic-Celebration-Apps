@@ -2,8 +2,8 @@
  * Admin-only Staff / Users management.
  *
  * Lists users and lets an admin create a staff/admin account (username,
- * password, role, branch), reset a password, change the branch, and
- * activate/deactivate. All via the admin users API; passwords are argon2-hashed
+ * password, role, branch), reset a password, change the branch, allow a staff or
+ * receptionist account to view past bookings, and activate/deactivate. All via the admin users API; passwords are argon2-hashed
  * server-side and never returned. Staff accounts are pinned to one branch;
  * admins have no branch (all locations).
  */
@@ -35,6 +35,7 @@ function CreateUserForm(): JSX.Element {
   const [locationId, setLocationId] = useState<number | null>(
     locations[0]?.id ?? null,
   );
+  const [canViewPast, setCanViewPast] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = (e: React.FormEvent): void => {
@@ -51,12 +52,15 @@ function CreateUserForm(): JSX.Element {
         role,
         // Staff and receptionists are pinned to a branch; admins see all (no branch).
         location_id: role === 'admin' ? null : locationId,
+        // Admins always see every date, so the choice only applies to the others.
+        can_view_past_bookings: role === 'admin' ? false : canViewPast,
       },
       {
         onSuccess: () => {
           setUsername('');
           setPassword('');
           setRole('staff');
+          setCanViewPast(false);
         },
         onError: () => setError('Could not create user (username may be taken).'),
       },
@@ -114,6 +118,16 @@ function CreateUserForm(): JSX.Element {
               </option>
             ))}
           </select>
+        </label>
+      )}
+      {role !== 'admin' && (
+        <label className="flex items-center gap-1 text-sm">
+          <input
+            type="checkbox"
+            checked={canViewPast}
+            onChange={(e) => setCanViewPast(e.target.checked)}
+          />
+          <span className="text-gray-600">Can view past bookings</span>
         </label>
       )}
       <button
@@ -201,6 +215,19 @@ function UserRow({ user }: { user: UserAdminRead }): JSX.Element {
         )}
       </td>
       <td className="py-2 pr-4">
+        {user.role === 'admin' ? (
+          'Always'
+        ) : (
+          <input
+            type="checkbox"
+            aria-label={`Can view past bookings for ${user.username}`}
+            checked={user.can_view_past_bookings}
+            disabled={update.isPending}
+            onChange={(e) => update.mutate({ can_view_past_bookings: e.target.checked })}
+          />
+        )}
+      </td>
+      <td className="py-2 pr-4">
         {user.is_active ? (
           <span className="text-green-700">Active</span>
         ) : (
@@ -266,6 +293,7 @@ export function UsersPage(): JSX.Element {
                 <th className="py-2 pr-4">Username</th>
                 <th className="py-2 pr-4">Role</th>
                 <th className="py-2 pr-4">Branch</th>
+                <th className="py-2 pr-4">Past bookings</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 pr-4">Actions</th>
               </tr>

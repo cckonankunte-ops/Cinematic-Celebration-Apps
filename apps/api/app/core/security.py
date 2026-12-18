@@ -73,6 +73,9 @@ class CurrentUser:
     username: str
     role: str
     location_id: int | None
+    # Read from the database on every request (not from the token), so a change
+    # made by an admin applies at once. Admins ignore it: they see all dates.
+    can_view_past_bookings: bool = False
 
 
 def create_access_token(user_id: int, username: str, role: str, location_id: int | None) -> str:
@@ -132,6 +135,7 @@ def get_current_user(request: Request, db: Session = Depends(get_db)) -> Current
         username=user.username,
         role=claims.role,
         location_id=user.location_id,
+        can_view_past_bookings=user.can_view_past_bookings,
     )
 
 

@@ -15,3 +15,7 @@ class CurrentUserRead(BaseModel):
     username: str
     role: str
     location_id: int | None
+    # The effective permission: always true for admins; for staff and receptionists
+    # the checkbox an admin set. The server enforces it; the app only uses it to
+    # decide what to offer.
+    can_view_past_bookings: bool = False

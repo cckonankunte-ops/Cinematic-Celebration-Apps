@@ -530,6 +530,38 @@ cd ~/Cinematic-Celebration-Apps/deploy && docker compose --env-file ../.env exec
 
 ---
 
+## 11. Past bookings access for staff and receptionists
+
+Admins always see every date in the Bookings page. Staff and receptionists see only
+today (IST) and later, unless an admin ticks **Past bookings** for them in
+**Staff & Users**. The API enforces it on the Bookings list and search (including
+text search and every date filter), and a change applies on the user's next request,
+with no new login.
+
+**Deploy (migration `0031`, adds `users.can_view_past_bookings`, default false):**
+
+```bash
+cd ~/Cinematic-Celebration-Apps && git pull --ff-only && cd deploy
+docker compose --env-file ../.env exec -T postgres pg_dump -U cinematic -d cinematic -Fc > ~/pre_0031_$(date +%F).dump
+ls -lh ~/pre_0031_*.dump             # must be a real size, not 0
+docker compose --env-file ../.env build api
+docker compose --env-file ../.env run --rm api alembic upgrade head
+docker compose --env-file ../.env run --rm api alembic current       # expect 0031 (head)
+docker compose --env-file ../.env up -d api
+sleep 10 && curl -fsS https://api.cinematiccelebration.in/healthz
+```
+
+**Every existing staff and receptionist account starts with the box off**, so they
+lose sight of yesterday and earlier as soon as the API is switched. Tick the box in
+**Staff & Users** for anyone who needs past bookings (for example whoever records
+balance payments the day after). Rollback: `git checkout <previous commit>`, rebuild,
+`up -d api`; the column is harmless to the old code.
+
+**Not covered:** only the Bookings list and search are limited. The timesheet, cake
+sheet and a booking opened directly by its link are unchanged.
+
+---
+
 ## Notes
 
 - Always include `--env-file ../.env`.

@@ -18,6 +18,7 @@ from app.core.security import (
 from app.models.user import User
 from app.models.user_role import UserRole
 from app.schemas.user import CurrentUserRead, LoginRequest
+from app.services.booking import can_view_past_bookings
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -63,7 +64,11 @@ def login(
     token = create_access_token(user.id, user.username, role_name, user.location_id)
     _set_auth_cookie(response, token)
     return CurrentUserRead(
-        id=user.id, username=user.username, role=role_name, location_id=user.location_id
+        id=user.id,
+        username=user.username,
+        role=role_name,
+        location_id=user.location_id,
+        can_view_past_bookings=can_view_past_bookings(role_name, user.can_view_past_bookings),
     )
 
 
@@ -78,5 +83,9 @@ def logout(response: Response) -> dict[str, str]:
 def me(user: CurrentUser = Depends(get_current_user)) -> CurrentUserRead:
     """Return the current authenticated user."""
     return CurrentUserRead(
-        id=user.id, username=user.username, role=user.role, location_id=user.location_id
+        id=user.id,
+        username=user.username,
+        role=user.role,
+        location_id=user.location_id,
+        can_view_past_bookings=can_view_past_bookings(user.role, user.can_view_past_bookings),
     )

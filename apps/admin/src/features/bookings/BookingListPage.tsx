@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { formatDate, todayIsoInIST } from '@/lib/dates';
 import { formatRupees } from '@/lib/money';
 import type { BookingLike } from '@/lib/whatsapp';
+import { useAuth } from '@/features/auth/useAuth';
 import { useLocation } from '@/features/location/useLocation';
 import { BookingActions } from './BookingActions';
 import { BookingCard } from './BookingCard';
@@ -23,6 +24,7 @@ import {
   type BookingSearchField,
 } from './booking-queries';
 import { loadListFilters, saveListFilters } from './list-filter-state';
+import { limitToToday } from './past-dates';
 import { LateBookingToggle } from './LateBookingToggle';
 import type { BookingListItem, BookingStatus } from './types';
 
@@ -103,11 +105,17 @@ const PAGE_SIZES = [50, 100, 200];
 
 export function BookingListPage(): JSX.Element {
   const { selectedLocationId } = useLocation();
+  const { user } = useAuth();
+  // The API decides this (always true for admins); the server also enforces it.
+  const canViewPast = user?.can_view_past_bookings ?? false;
   // Default view: today's bookings (From = today, others empty).
   const today = todayIsoInIST();
+  // Without past-booking access, a date filter can never be earlier than today.
+  const allowDate = (value: string): string =>
+    canViewPast ? value : limitToToday(value, today);
   // Restore the filters from this tab's last visit (e.g. after saving an edit).
-  const [initial] = useState(() =>
-    loadListFilters({
+  const [initial] = useState(() => {
+    const saved = loadListFilters({
       q: '',
       searchIn: 'any',
       status: '',
@@ -115,8 +123,9 @@ export function BookingListPage(): JSX.Element {
       dateTo: '',
       limit: 50,
       offset: 0,
-    }),
-  );
+    });
+    return { ...saved, dateFrom: allowDate(saved.dateFrom), dateTo: allowDate(saved.dateTo) };
+  });
   const [q, setQ] = useState(initial.q);
   const [searchIn, setSearchIn] = useState<BookingSearchField>(initial.searchIn);
   const [status, setStatus] = useState<'' | BookingStatus>(initial.status);
@@ -222,8 +231,9 @@ export function BookingListPage(): JSX.Element {
           <input
             type="date"
             value={dateFrom}
+            min={canViewPast ? undefined : today}
             onChange={(e) => {
-              setDateFrom(e.target.value);
+              setDateFrom(allowDate(e.target.value));
               resetOffset();
             }}
             className="rounded border border-gray-300 px-2 py-1 text-sm"
@@ -234,8 +244,9 @@ export function BookingListPage(): JSX.Element {
           <input
             type="date"
             value={dateTo}
+            min={canViewPast ? undefined : today}
             onChange={(e) => {
-              setDateTo(e.target.value);
+              setDateTo(allowDate(e.target.value));
               resetOffset();
             }}
             className="rounded border border-gray-300 px-2 py-1 text-sm"
@@ -286,6 +297,12 @@ export function BookingListPage(): JSX.Element {
           <span>Reset</span>
         </button>
       </div>
+
+      {!canViewPast && (
+        <p className="text-xs text-gray-500">
+          You can see today&apos;s and upcoming bookings. Ask an admin if you need past ones.
+        </p>
+      )}
 
       {isLoading && <p className="text-sm text-gray-500">Loading bookings…</p>}
       {isError && <p className="text-sm text-red-600">Failed to load bookings.</p>}
