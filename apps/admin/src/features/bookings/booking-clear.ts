@@ -20,13 +20,14 @@ interface ExistingBooking {
   items: ReadonlyArray<{ kind: string; item_id: number | null }>;
 }
 
-export function withRemovedAddons<T extends ClearableBody>(
+export function withRemovedAddons<T extends object>(
   body: T,
   booking: ExistingBooking,
-): T {
+): T & ClearableBody {
   const hadCake = booking.items.some((it) => it.kind === 'cake' && it.item_id !== null);
   const hadOccasion = booking.occasion_id !== null;
-  const next: T = { ...body };
+  // A copy, so the caller's object is never changed.
+  const next = { ...body } as T & ClearableBody;
   if (hadCake && next.cake_id === undefined) {
     next.cake_id = REMOVE_ADDON;
   }
