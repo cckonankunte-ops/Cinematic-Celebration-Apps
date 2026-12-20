@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, false, func, or_, select
+from sqlalchemy import Interval, and_, delete, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -99,6 +99,18 @@ _MAX_REFERENCE_ATTEMPTS = 5
 def can_view_past_bookings(role: str, allowed: bool) -> bool:
     """Admins always may; everyone else only when an admin allowed it for them."""
     return role == "admin" or allowed
+
+
+# Without past-booking access, a booking stays in the list for this many hours after
+# it closes. Keeps an overnight booking (for example 11 PM to 1 AM, dated the day it
+# starts) in front of staff after midnight. Mirrored in the admin app
+# (``PAST_GRACE_HOURS`` in features/bookings/past-dates.ts).
+PAST_BOOKING_GRACE_HOURS = 4
+
+
+def _now_ist() -> datetime:
+    """The current time in Asia/Kolkata (timezone-aware)."""
+    return datetime.now(_IST)
 
 
 def _today_ist() -> date:
@@ -1854,8 +1866,9 @@ def list_bookings(
     """Search/list bookings for a location, paginated. Returns (items, total).
 
     Includes both slot-mode and open-mode bookings (LEFT join on slot). Staff are
-    restricted to their location, and to today and later unless they may view past
-    bookings (see ``can_view_past_bookings``). Rejected bookings are excluded unless
+    restricted to their location, and to today and later (plus bookings that closed
+    less than ``PAST_BOOKING_GRACE_HOURS`` ago) unless they may view past bookings
+    (see ``can_view_past_bookings``). Rejected bookings are excluded unless
     a status filter is given explicitly. Text search (>=3 chars) matches the chosen field
     (or any field); phone is matched digits-only. Date: none=all, one=that day,
     both=inclusive range (swapped if reversed). Ordered newest-date first.
@@ -1867,11 +1880,29 @@ def list_bookings(
     conds = [Booking.location_id == location_id]
 
     # Without past-booking access (anyone but an admin whose flag is off) the list
-    # never goes before today (IST). This is one extra condition on top of any date
+    # shows today and later, plus any booking that closed less than
+    # PAST_BOOKING_GRACE_HOURS ago. It is one extra condition on top of any date
     # filter and the text search, so a past day, a range that starts in the past,
-    # and "no dates at all" are all cut at today; a past-only filter is empty.
+    # and "no dates at all" are all cut the same way.
     if not can_view_past_bookings(actor.role, actor.can_view_past_bookings):
-        conds.append(Booking.booking_date >= _today_ist())
+        now = _now_ist().replace(tzinfo=None)  # IST wall clock, like booking_date
+        cutoff = now - timedelta(hours=PAST_BOOKING_GRACE_HOURS)
+        # The booking closes at its date + start time + length (+ extra time), which
+        # can fall on the next day for a booking that runs past midnight.
+        closes_at = (Booking.booking_date + Booking.start_time) + func.make_interval(
+            0, 0, 0, 0, 0, Booking.duration_minutes + Booking.extra_minutes, type_=Interval
+        )
+        conds.append(
+            or_(
+                Booking.booking_date >= now.date(),
+                closes_at >= cutoff,
+                # No start time or length saved (old rows): fall back to the date.
+                and_(
+                    or_(Booking.start_time.is_(None), Booking.duration_minutes.is_(None)),
+                    Booking.booking_date >= cutoff.date(),
+                ),
+            )
+        )
 
     # Date range: legacy `on` maps to a single-day range when the new params are
     # unset; one bound = that day; both = inclusive (swap if reversed).

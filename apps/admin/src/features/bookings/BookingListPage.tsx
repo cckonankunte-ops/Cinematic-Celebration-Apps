@@ -24,7 +24,7 @@ import {
   type BookingSearchField,
 } from './booking-queries';
 import { loadListFilters, saveListFilters } from './list-filter-state';
-import { limitToToday } from './past-dates';
+import { PAST_GRACE_HOURS, earliestVisibleDate, limitToEarliest } from './past-dates';
 import { LateBookingToggle } from './LateBookingToggle';
 import type { BookingListItem, BookingStatus } from './types';
 
@@ -108,19 +108,25 @@ export function BookingListPage(): JSX.Element {
   const { user } = useAuth();
   // The API decides this (always true for admins); the server also enforces it.
   const canViewPast = user?.can_view_past_bookings ?? false;
-  // Default view: today's bookings (From = today, others empty).
   const today = todayIsoInIST();
-  // Without past-booking access, a date filter can never be earlier than today.
+  // Without past-booking access, the earliest date offered is today, or yesterday in
+  // the first hours after midnight, so an overnight booking is still reachable.
+  const earliest = canViewPast ? today : earliestVisibleDate();
   const allowDate = (value: string): string =>
-    canViewPast ? value : limitToToday(value, today);
+    canViewPast ? value : limitToEarliest(value, earliest);
+  // Default view: today's bookings (From = today, others empty). In those first hours
+  // after midnight, From is yesterday and To is today, so the overnight booking and
+  // today's both show.
+  const defaultFrom = earliest;
+  const defaultTo = earliest < today ? today : '';
   // Restore the filters from this tab's last visit (e.g. after saving an edit).
   const [initial] = useState(() => {
     const saved = loadListFilters({
       q: '',
       searchIn: 'any',
       status: '',
-      dateFrom: today,
-      dateTo: '',
+      dateFrom: defaultFrom,
+      dateTo: defaultTo,
       limit: 50,
       offset: 0,
     });
@@ -143,8 +149,8 @@ export function BookingListPage(): JSX.Element {
     setQ('');
     setSearchIn('any');
     setStatus('');
-    setDateFrom(today);
-    setDateTo('');
+    setDateFrom(defaultFrom);
+    setDateTo(defaultTo);
     setLimit(50);
     setOffset(0);
   };
@@ -231,7 +237,7 @@ export function BookingListPage(): JSX.Element {
           <input
             type="date"
             value={dateFrom}
-            min={canViewPast ? undefined : today}
+            min={canViewPast ? undefined : earliest}
             onChange={(e) => {
               setDateFrom(allowDate(e.target.value));
               resetOffset();
@@ -244,7 +250,7 @@ export function BookingListPage(): JSX.Element {
           <input
             type="date"
             value={dateTo}
-            min={canViewPast ? undefined : today}
+            min={canViewPast ? undefined : earliest}
             onChange={(e) => {
               setDateTo(allowDate(e.target.value));
               resetOffset();
@@ -300,7 +306,8 @@ export function BookingListPage(): JSX.Element {
 
       {!canViewPast && (
         <p className="text-xs text-gray-500">
-          You can see today&apos;s and upcoming bookings. Ask an admin if you need past ones.
+          You can see today&apos;s and upcoming bookings, and bookings that closed in the last{' '}
+          {PAST_GRACE_HOURS} hours. Ask an admin if you need older ones.
         </p>
       )}
 

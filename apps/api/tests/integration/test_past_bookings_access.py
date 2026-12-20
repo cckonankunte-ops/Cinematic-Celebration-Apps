@@ -10,7 +10,7 @@ user's next request. Covers the checkbox on the users API and the effective
 from __future__ import annotations
 
 import importlib.util
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.services import booking as booking_service
 from app.services.booking import can_view_past_bookings
 from tests.factories import (
     make_booking,
@@ -36,6 +37,14 @@ LIST = "/api/v1/admin/bookings"
 
 def _today() -> date:
     return datetime.now(ZoneInfo("Asia/Kolkata")).date()
+
+
+@pytest.fixture(autouse=True)
+def _noon_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the clock to noon IST today, so the grace after a booking closes (which
+    only matters in the early hours) never changes what these tests expect."""
+    noon = datetime.combine(_today(), time(12, 0), tzinfo=ZoneInfo("Asia/Kolkata"))
+    monkeypatch.setattr(booking_service, "_now_ist", lambda: noon)
 
 
 def _login(client: TestClient, username: str) -> dict:

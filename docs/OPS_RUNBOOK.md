@@ -574,6 +574,17 @@ balance payments the day after). Rollback: `git checkout <previous commit>`, reb
 **Not covered:** only the Bookings list and search are limited. The timesheet, cake
 sheet and a booking opened directly by its link are unchanged.
 
+**Grace after a booking closes (4 hours).** Without past-booking access, a booking also
+stays in the list until 4 hours after it closes, so an overnight booking (for example
+11 PM to 1 AM, dated the day it starts) is still there after midnight. The closing time
+is the booking's date + start time + length + any extra time, so a booking that runs
+past midnight closes on the next day. The 4 hours is `PAST_BOOKING_GRACE_HOURS` in
+`apps/api/app/services/booking.py` and `PAST_GRACE_HOURS` in
+`apps/admin/src/features/bookings/past-dates.ts`; change both together. In the first
+hours after midnight the Bookings page starts on yesterday through today, and the date
+inputs allow yesterday, for these users. This is a code-only change: redeploy the API
+(no migration, no backup needed beyond your usual habit).
+
 ---
 
 ## Notes
